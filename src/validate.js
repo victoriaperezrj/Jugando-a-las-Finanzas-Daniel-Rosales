@@ -1,4 +1,5 @@
 import { YEAR, MODULE_IDS, DEFAULT_CONFIG, ipcKey } from '../public/calc.js';
+import { ALL_DAYS, ICONS, MOMENTS } from '../public/stars.js';
 
 export class BadRequest extends Error {}
 const bad = (msg) => {
@@ -66,5 +67,17 @@ export function config(c) {
       amount: money(r.amount, 'Monto de la regla'),
       unit: oneOf(r.unit, 'Unidad de la regla', UNITS),
     })),
+  };
+}
+
+/** Datos de una tarea. El hijo, si viene, lo verifica quien llama contra la base. */
+export function task(t) {
+  return {
+    kid: t?.kid ? text(t.kid, 'Hijo', 40) : null,
+    name: text(t?.name, 'Nombre de la tarea', 60),
+    icon: oneOf(t.icon, 'Dibujo', ICONS),
+    moment: oneOf(t.moment, 'Momento', Object.keys(MOMENTS)),
+    stars: number(t.stars, 'Estrellas', 1, 5, { integer: true }),
+    days: number(t.days, 'Días', 1, ALL_DAYS, { integer: true }),
   };
 }

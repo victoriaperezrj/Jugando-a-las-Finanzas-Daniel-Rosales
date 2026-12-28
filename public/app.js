@@ -1,5 +1,7 @@
 import { YEAR, MONTHS, MODULE_IDS, bases, calc, hourAt, ipcKey, ipcName, modulePrize, nextIndex, startIndex } from './calc.js';
 import { LESSONS, MODULES } from './lessons.js';
+import { ALL_DAYS, ICONS, MOMENTS, SPECIES, SUGGESTED, isDue, stage } from './stars.js';
+import { petName, petSvg } from './pets.js';
 
 const POLL_MS = 30_000;
 const COLORS = ['var(--ca)', 'var(--fe)', 'var(--up)', 'var(--dn)'];
@@ -18,6 +20,8 @@ let curMod = null;
 let exam = null; // { kid, module, date, questions, answers }
 let examResult = null;
 let editing = null; // usuario que se está editando en Familia
+let editingTask = null;
+let choosingPet = false;
 
 // ---------- Servidor ----------
 class ApiError extends Error {
@@ -95,6 +99,7 @@ async function showGate() {
   exam = null;
   examResult = null;
   stopClock();
+  stopTeam();
   $('#app').hidden = true;
   $('#gate').hidden = false;
   let s;
@@ -128,6 +133,8 @@ async function showGate() {
 async function enter() {
   curMod = null;
   editing = null;
+  editingTask = null;
+  choosingPet = false;
   await refresh();
   if (!S) return;
   $('#gate').hidden = true;
@@ -208,6 +215,7 @@ function render() {
   renderKids();
   renderConfig();
   renderPeople();
+  renderStars();
   if (S.kids.length) {
     renderRuleOptions();
     renderStatement();
@@ -554,6 +562,130 @@ async function sendExam() {
   $('#exam')?.scrollIntoView({ block: 'center' });
 }
 
+// ---------- Tareas y estrellas ----------
+const DAY_NAMES = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
+const plural = (n) => `${n} ${n === 1 ? 'estrella' : 'estrellas'}`;
+
+function renderStars() {
+  const { tasks } = S.stars;
+  // Sin tareas ni meta, los hijos no ven la sección: los adultos deciden si usarla.
+  const show = S.kids.length > 0 && (isParent() || tasks.length > 0 || !!S.stars.goal);
+  $('#tareas').hidden = $('#navtareas').hidden = !show;
+  if (!show) return;
+  const kid = kidById(picked('tk'));
+  const mine = tasks.filter((t) => isDue(t, kid.id, S.today));
+  const done = new Set(S.stars.done.filter((d) => d.kid === kid.id).map((d) => d.task));
+  renderPet(kid, mine.length, mine.filter((t) => done.has(t.id)).length);
+  renderGoal();
+  renderToday(kid, mine, done);
+  if (isParent()) renderTaskAdmin();
+}
+
+function petTalk(all, done) {
+  if (!all) return 'Hoy no hay tareas. ¡Día libre!';
+  if (!done) return '¡Hola! ¿Arrancamos el día?';
+  if (done === all) return '¡Hicimos todo! Qué gran día.';
+  return `¡Vamos bien! ${all - done === 1 ? 'Falta 1' : `Faltan ${all - done}`}.`;
+}
+
+function renderPet(kid, all, done) {
+  const species = S.stars.pets.find((p) => p.kid === kid.id)?.species;
+  const box = $('#petbox');
+  box.style.setProperty('--k', color(kid));
+  if (!isParent() && (!species || choosingPet)) {
+    box.innerHTML = `<h3>Elegí tu mascota</h3><div class="species">${SPECIES.map((s) => `<button type="button" data-pet="${s}" aria-pressed="${s === species}">${petSvg(s, 1, 64)}<span>${petName(s)}</span></button>`).join('')}</div>`;
+    return;
+  }
+  const total = S.stars.totals.find((t) => t.kid === kid.id)?.stars ?? 0;
+  const st = stage(total);
+  const week = Array.from({ length: 7 }, (_, i) => {
+    const date = new Date(Date.parse(S.today) - (6 - i) * 864e5).toISOString().slice(0, 10);
+    return { date, stars: S.stars.week.find((w) => w.kid === kid.id && w.date === date)?.stars ?? 0 };
+  });
+  const top = Math.max(1, ...week.map((w) => w.stars));
+  box.innerHTML = `<div class="pet"><div class="sprite">${species ? petSvg(species, st.i, 128) : '<span class="nopet">🥚</span>'}</div>
+    <div><h3>${esc(kid.name)}</h3><div class="big">⭐ ${total.toLocaleString('es-AR')}</div><div class="bubble">${species ? petTalk(all, done) : `${esc(kid.name)} todavía no eligió mascota. La elige al entrar con su usuario.`}</div></div></div>
+    <div class="track"><b style="width:${st.pct}%"></b></div>
+    <div class="mut small-t">Etapa: ${st.name}${st.missing ? ` · ${st.missing === 1 ? 'falta' : 'faltan'} ${plural(st.missing)} para la próxima` : ' · llegó al máximo'}</div>
+    <div class="week" role="img" aria-label="Estrellas de los últimos 7 días: ${week.map((w) => w.stars).join(', ')}">${week.map((w) => `<div><b style="height:${(w.stars / top) * 44}px"></b><span>${w.stars}</span><small>${DAY_NAMES[new Date(w.date).getUTCDay()]}</small></div>`).join('')}</div>
+    ${!isParent() ? '<button type="button" class="small" id="petchange">Cambiar de mascota</button>' : ''}`;
+}
+
+function renderGoal() {
+  const { goal, achieved } = S.stars;
+  const past = achieved.length ? `<div class="mut small-t">Ya lograron: ${achieved.map(esc).join(', ')}</div>` : '';
+  if (!goal) {
+    $('#goal').innerHTML = `<h3>Meta familiar</h3><p class="mut">${isParent() ? 'Todavía no hay una meta. Creala en “Organizar tareas y meta”.' : 'Pronto va a haber una nueva meta para lograr juntos.'}</p>${past}`;
+    return;
+  }
+  const ready = goal.got >= goal.stars;
+  $('#goal').innerHTML = `<h3>Meta familiar: ${esc(goal.name)}</h3><div class="track"><b style="width:${Math.min(100, (goal.got / goal.stars) * 100)}%"></b></div>
+    <p>${ready ? '<b class="up">¡Llegaron! Ya pueden disfrutarla.</b>' : `Llevan <b>${goal.got}</b> de <b>${plural(goal.stars)}</b> entre todos.`}</p>
+    ${isParent() ? `<div class="acts">${ready ? `<button type="button" class="pri small" data-goal="achieved" data-id="${goal.id}">Ya la disfrutamos</button>` : ''}<button type="button" class="small" data-goal="cancelled" data-id="${goal.id}">Cancelar meta</button></div>` : ''}${past}`;
+}
+
+function renderToday(kid, mine, done) {
+  const box = $('#today');
+  box.style.setProperty('--k', color(kid));
+  if (!mine.length) {
+    box.innerHTML = `<div class="empty">${S.stars.tasks.length ? 'Hoy no hay tareas para esta persona.' : isParent() ? 'Todavía no hay tareas. Podés empezar con una lista sugerida y después cambiarla. <p><button type="button" class="pri" id="suggest">Cargar lista sugerida</button></p>' : 'Todavía no hay tareas.'}</div>`;
+    return;
+  }
+  box.innerHTML = Object.entries(MOMENTS)
+    .map(([id, label]) => {
+      const list = mine.filter((t) => t.moment === id);
+      if (!list.length) return '';
+      const n = list.filter((t) => done.has(t.id)).length;
+      return `<div class="moment"><h3>${label} <span class="count${n === list.length ? ' full' : ''}">${n}/${list.length}</span></h3>
+        ${id === 'equipo' ? '<div class="team"><span>Diez minutos entre todos y queda listo.</span><button type="button" class="small" id="teamgo"></button></div>' : ''}
+        <div class="tasks">${list.map((t) => `<button type="button" class="task${done.has(t.id) ? ' ok' : ''}" data-task="${t.id}" aria-pressed="${done.has(t.id)}"><span class="ic">${t.icon}</span><span>${esc(t.name)}</span><small>${'⭐'.repeat(t.stars)}</small></button>`).join('')}</div></div>`;
+    })
+    .join('');
+  paintTeam();
+}
+
+const team = { ends: 0, timer: 0 };
+
+function stopTeam() {
+  clearInterval(team.timer);
+  team.ends = 0;
+}
+
+function paintTeam() {
+  const b = $('#teamgo');
+  const left = Math.max(0, Math.ceil((team.ends - Date.now()) / 1000));
+  if (team.ends && !left) {
+    stopTeam();
+    toast('¡Tiempo! Marquen lo que terminaron.');
+  }
+  if (b) b.textContent = team.ends ? `⏱ ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')} · Parar` : '⏱ Empezar 10 minutos';
+}
+
+const daysText = (d) => (d === ALL_DAYS ? 'todos los días' : d === 62 ? 'lunes a viernes' : DAY_NAMES.filter((_, i) => d & (1 << i)).join(', '));
+
+function renderTaskAdmin() {
+  $('#tasklist').innerHTML = S.stars.tasks.length
+    ? S.stars.tasks.map((t) => `<div class="rowbox"><span>${t.icon} <b>${esc(t.name)}</b> <span class="mut">· ${MOMENTS[t.moment]} · ${plural(t.stars)} · ${t.kid ? esc(kidById(t.kid)?.name) : 'todos'} · ${daysText(t.days)}</span></span><span class="acts"><button type="button" class="small" data-tedit="${t.id}">Cambiar</button><button type="button" class="small" data-tdel="${t.id}">Quitar</button></span></div>`).join('')
+    : '<p class="mut">Todavía no hay tareas.</p>';
+  $('#goalf').hidden = !!S.stars.goal;
+  const cur = $('#tkid').value;
+  $('#tkid').innerHTML = `<option value="">Todos</option>${S.kids.map((k) => `<option value="${esc(k.id)}">${esc(k.name)}</option>`).join('')}`;
+  if (kidById(cur)) $('#tkid').value = cur;
+}
+
+function fillTaskForm(t) {
+  editingTask = t?.id ?? null;
+  $('#taskft').textContent = t ? 'Cambiar la tarea' : 'Agregar una tarea';
+  $('#tasksave').textContent = t ? 'Guardar' : 'Agregar';
+  $('#taskcancel').hidden = !t;
+  $('#ticon').value = t?.icon ?? ICONS[0];
+  $('#tname').value = t?.name ?? '';
+  $('#tmoment').value = t?.moment ?? 'manana';
+  $('#tstars').value = t?.stars ?? 1;
+  $('#tkid').value = t?.kid ?? '';
+  $$('#tdays input').forEach((x) => (x.checked = ((t?.days ?? ALL_DAYS) & +x.value) !== 0));
+}
+
 // ---------- Cronómetro ----------
 const clock = { ms: 0, last: 0, speed: 1, raf: 0 };
 
@@ -748,6 +880,43 @@ document.addEventListener('click', async (e) => {
     else $('#sn').value = d.months;
     return simulate();
   }
+  if (d.task) {
+    b.disabled = true;
+    const undo = b.classList.contains('ok');
+    await act(() => api(undo ? 'DELETE' : 'POST', 'done', { task: d.task, kid: picked('tk') }));
+    b.disabled = false;
+    if (!undo) $('.sprite')?.classList.add('hop');
+    return $(`[data-task="${d.task}"]`)?.focus({ preventScroll: true });
+  }
+  if (d.pet) {
+    choosingPet = false;
+    lastRaw = '';
+    return act(() => api('PUT', 'pet', { species: d.pet }));
+  }
+  if (b.id === 'petchange') {
+    choosingPet = true;
+    return renderStars();
+  }
+  if (b.id === 'suggest') return act(() => api('POST', 'tasks', { tasks: SUGGESTED }), 'Lista cargada. Podés cambiarla en “Organizar tareas y meta”.');
+  if (b.id === 'teamgo') {
+    if (team.ends) stopTeam();
+    else {
+      team.ends = Date.now() + 600_000;
+      team.timer = setInterval(paintTeam, 1000);
+    }
+    return paintTeam();
+  }
+  if (d.tedit) {
+    fillTaskForm(S.stars.tasks.find((t) => t.id === d.tedit));
+    return $('#tname').focus();
+  }
+  if (d.tdel) {
+    if (!sure(b)) return;
+    if (editingTask === d.tdel) fillTaskForm(null);
+    return act(() => api('DELETE', `tasks/${d.tdel}`), 'Tarea quitada. Las estrellas ganadas se conservan.');
+  }
+  if (b.id === 'taskcancel') return fillTaskForm(null);
+  if (d.goal) return (d.goal === 'achieved' || sure(b)) && act(() => api('POST', `goals/${d.id}`, { status: d.goal }), d.goal === 'achieved' ? '¡Meta cumplida!' : 'Meta cancelada');
   if (d.uedit) {
     editing = S.people.find((u) => u.id === d.uedit);
     $('#uname').value = editing.name;
@@ -762,6 +931,7 @@ document.addEventListener('change', (e) => {
   const t = e.target;
   const d = t.dataset;
   if (t.name === 'sk') return renderStatement();
+  if (t.name === 'tk') return renderStars();
   if (t.name === 'ck') return renderClock();
   if (t.name === 'role') return renderUserForm();
   if (t.name === 'lk') {
@@ -809,6 +979,20 @@ $('#addf').addEventListener('submit', async (e) => {
   }
 });
 
+$('#taskf').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const days = $$('#tdays input:checked').reduce((a, x) => a + +x.value, 0);
+  if (!days) return toast('Elegí al menos un día.', true);
+  const task = { icon: $('#ticon').value, name: $('#tname').value, moment: $('#tmoment').value, stars: +$('#tstars').value, kid: $('#tkid').value || null, days };
+  const ok = editingTask ? await act(() => api('PUT', `tasks/${editingTask}`, task), 'Tarea guardada') : await act(() => api('POST', 'tasks', { tasks: [task] }), 'Tarea agregada');
+  if (ok) fillTaskForm(null);
+});
+
+$('#goalf').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  if (await act(() => api('POST', 'goals', { name: $('#gname').value, stars: +$('#gstars').value }), '¡Meta en marcha!')) $('#gname').value = '';
+});
+
 $('#userf').addEventListener('submit', async (e) => {
   e.preventDefault();
   const name = $('#uname').value;
@@ -824,4 +1008,7 @@ setInterval(poll, POLL_MS);
 document.addEventListener('visibilitychange', poll);
 
 $('#fm').innerHTML = `<option value="">Todo el año</option>${MONTHS.map((m, i) => `<option value="${i}">${cap(m)}</option>`).join('')}`;
+$('#ticon').innerHTML = ICONS.map((i) => `<option>${i}</option>`).join('');
+$('#tmoment').innerHTML = Object.entries(MOMENTS).map(([k, v]) => `<option value="${k}">${v}</option>`).join('');
+$('#tdays').insertAdjacentHTML('beforeend', [1, 2, 3, 4, 5, 6, 0].map((i) => `<label><input type="checkbox" value="${1 << i}" checked><span>${DAY_NAMES[i]}</span></label>`).join(''));
 showGate();

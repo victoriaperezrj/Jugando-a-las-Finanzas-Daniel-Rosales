@@ -1,4 +1,5 @@
 import { calc, nextIndex, modulePrize, DEFAULT_CONFIG, MODULE_IDS } from '../public/calc.js';
+import { SPECIES, isDue } from '../public/stars.js';
 import { ensureSchema } from './schema.js';
 import { clearCookie, closeSession, currentUser, hashSecret, login, openSession, randomId, sameText, sha256 } from './auth.js';
 import { grade, questions } from './exam.js';
@@ -51,6 +52,36 @@ async function trackVisit(db, userId, now) {
   if (!res.meta.changes) await db.prepare('INSERT INTO visits (user_id, started_at, last_at) VALUES (?, ?, ?)').bind(userId, now, now).run();
 }
 
+const DAY = 86_400_000;
+const MAX_TASKS = 60;
+const loadTasks = (db) => all(db.prepare('SELECT id, kid_id AS kid, name, icon, moment, stars, days FROM tasks WHERE active = 1 ORDER BY created_at, rowid'));
+
+/** Tareas, estrellas y mascotas. La meta es de toda la familia: su avance suma lo de todos los hijos. */
+async function starsState(db, kidIds, today) {
+  const weekAgo = new Date(Date.parse(today) - 6 * DAY).toISOString().slice(0, 10);
+  const mine = (rows) => rows.filter((r) => kidIds.includes(r.kid));
+  const [tasks, done, week, totals, pets, goal, achieved] = await Promise.all([
+    loadTasks(db),
+    all(db.prepare('SELECT kid_id AS kid, task_id AS task FROM done WHERE date = ?').bind(today)),
+    all(db.prepare('SELECT kid_id AS kid, date, SUM(stars) AS stars FROM done WHERE date >= ? GROUP BY kid_id, date').bind(weekAgo)),
+    all(db.prepare('SELECT kid_id AS kid, SUM(stars) AS stars FROM done GROUP BY kid_id')),
+    all(db.prepare('SELECT kid_id AS kid, species FROM pets')),
+    db
+      .prepare("SELECT g.id, g.name, g.stars, (SELECT COALESCE(SUM(d.stars), 0) FROM done d WHERE d.created_at >= g.created_at) AS got FROM goals g WHERE g.status = 'active'")
+      .first(),
+    all(db.prepare("SELECT name FROM goals WHERE status = 'achieved' ORDER BY created_at DESC LIMIT 5")),
+  ]);
+  return {
+    tasks: tasks.filter((t) => !t.kid || kidIds.includes(t.kid)),
+    done: mine(done),
+    week: mine(week),
+    totals: mine(totals),
+    pets: mine(pets),
+    goal,
+    achieved: achieved.map((g) => g.name),
+  };
+}
+
 async function state(db, me, now) {
   await trackVisit(db, me.id, now);
   const parent = me.role === 'parent';
@@ -66,6 +97,7 @@ async function state(db, me, now) {
     events: data.flatMap((d) => d.events),
     attempts: data.flatMap((d) => d.attempts),
     payments: data.flatMap((d) => d.payments),
+    stars: await starsState(db, kids.map((k) => k.id), todayAR(now)),
     ...(parent && {
       people,
       visits: await all(db.prepare('SELECT user_id AS user, started_at AS start, last_at AS last FROM visits ORDER BY last_at DESC LIMIT 60')),
@@ -120,9 +152,34 @@ const publicRoutes = {
 
 const userRoutes = {
   'GET /api/state': async ({ db, me, now }) => json(await state(db, me, now)),
+
+  // Se marca y se desmarca solo el día de hoy. Un hijo, lo suyo; un adulto, lo de cualquiera.
+  'POST /api/done': async ({ db, me, body, now }) => {
+    const kid = await doneKid(db, me, body);
+    const date = todayAR(now);
+    const task = (await loadTasks(db)).find((t) => t.id === body.task);
+    if (!kid || !task || !isDue(task, kid.id, date)) return fail(400, 'Esa tarea no es para hoy.');
+    await db.prepare('INSERT OR IGNORE INTO done (kid_id, task_id, date, stars, created_at) VALUES (?, ?, ?, ?, ?)').bind(kid.id, task.id, date, task.stars, now).run();
+    return json({ ok: true }, 201);
+  },
+
+  'DELETE /api/done': async ({ db, me, body, now }) => {
+    const kid = await doneKid(db, me, body);
+    if (!kid) return fail(400, 'Elegí un hijo.');
+    await db.prepare('DELETE FROM done WHERE kid_id = ? AND task_id = ? AND date = ?').bind(kid.id, String(body.task), todayAR(now)).run();
+    return json({ ok: true });
+  },
 };
 
+const doneKid = (db, me, body) => loadKid(db, me.role === 'kid' ? me.id : body.kid);
+
 const kidRoutes = {
+  'PUT /api/pet': async ({ db, me, body }) => {
+    const species = check.oneOf(body.species, 'Mascota', SPECIES);
+    await db.prepare('INSERT INTO pets (kid_id, species) VALUES (?, ?) ON CONFLICT (kid_id) DO UPDATE SET species = excluded.species').bind(me.id, species).run();
+    return json({ ok: true });
+  },
+
   'GET /api/exams/:id': async ({ db, me, id, now }) => {
     const blocked = await examBlocked(db, me.id, id, now);
     return blocked ?? json({ questions: await questions(me.id, id, todayAR(now)) });
@@ -159,6 +216,11 @@ async function examBlocked(db, kidId, module, now) {
   if (i > 0 && !isPassed(attempts, MODULE_IDS[i - 1])) return fail(403, 'Primero aprobá el nivel anterior.');
   if (attempts.some((a) => a.module === module && a.date === todayAR(now))) return fail(409, 'Ya rendiste este examen hoy. Podés volver a probar mañana.');
   return null;
+}
+
+async function kidsExist(db, tasks) {
+  for (const id of new Set(tasks.map((t) => t.kid))) if (id && !(await loadKid(db, id))) return false;
+  return true;
 }
 
 const parentRoutes = {
@@ -217,6 +279,54 @@ const parentRoutes = {
     const status = check.oneOf(body.decision, 'Decisión', ['approved', 'rejected']);
     const r = await db.prepare("UPDATE attempts SET status = ? WHERE id = ? AND status = 'pending'").bind(status, id).run();
     return r.meta.changes ? json({ ok: true }) : fail(409, 'Ese examen ya no está pendiente.');
+  },
+
+  'POST /api/tasks': async ({ db, body, now }) => {
+    if (!Array.isArray(body.tasks) || !body.tasks.length) return fail(400, 'Falta la tarea.');
+    const tasks = body.tasks.map(check.task);
+    if ((await loadTasks(db)).length + tasks.length > MAX_TASKS) return fail(400, `Hasta ${MAX_TASKS} tareas.`);
+    if (!(await kidsExist(db, tasks))) return fail(400, 'Ese hijo no existe.');
+    await db.batch(
+      tasks.map((t) =>
+        db
+          .prepare('INSERT INTO tasks (id, kid_id, name, icon, moment, stars, days, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+          .bind(randomId(), t.kid, t.name, t.icon, t.moment, t.stars, t.days, now),
+      ),
+    );
+    return json({ ok: true }, 201);
+  },
+
+  'PUT /api/tasks/:id': async ({ db, id, body }) => {
+    const t = check.task(body);
+    if (!(await kidsExist(db, [t]))) return fail(400, 'Ese hijo no existe.');
+    const r = await db
+      .prepare('UPDATE tasks SET kid_id = ?, name = ?, icon = ?, moment = ?, stars = ?, days = ? WHERE id = ? AND active = 1')
+      .bind(t.kid, t.name, t.icon, t.moment, t.stars, t.days, id)
+      .run();
+    return r.meta.changes ? json({ ok: true }) : fail(404, 'Esa tarea ya no existe.');
+  },
+
+  'DELETE /api/tasks/:id': async ({ db, id }) => {
+    const r = await db.prepare('UPDATE tasks SET active = 0 WHERE id = ? AND active = 1').bind(id).run();
+    return r.meta.changes ? json({ ok: true }) : fail(404, 'Esa tarea ya no existe.');
+  },
+
+  'POST /api/goals': async ({ db, body, now }) => {
+    const name = check.text(body.name, 'Meta', 60);
+    const stars = check.number(body.stars, 'Estrellas de la meta', 1, 10_000, { integer: true });
+    try {
+      await db.prepare('INSERT INTO goals (id, name, stars, created_at) VALUES (?, ?, ?, ?)').bind(randomId(), name, stars, now).run();
+    } catch (e) {
+      if (isDuplicate(e)) return fail(409, 'Ya hay una meta en marcha.');
+      throw e;
+    }
+    return json({ ok: true }, 201);
+  },
+
+  'POST /api/goals/:id': async ({ db, id, body }) => {
+    const status = check.oneOf(body.status, 'Estado', ['achieved', 'cancelled']);
+    const r = await db.prepare("UPDATE goals SET status = ? WHERE id = ? AND status = 'active'").bind(status, id).run();
+    return r.meta.changes ? json({ ok: true }) : fail(409, 'Esa meta ya se cerró.');
   },
 
   'POST /api/users': async ({ db, body, now }) => {

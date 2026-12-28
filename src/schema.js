@@ -58,6 +58,35 @@ const TABLES = [
     paid_at INTEGER NOT NULL,
     PRIMARY KEY (kid_id, month)
   )`,
+  // kid_id NULL = para todos. Borrar una tarea la desactiva: las estrellas ya ganadas se conservan.
+  `CREATE TABLE IF NOT EXISTS tasks (
+    id TEXT PRIMARY KEY,
+    kid_id TEXT,
+    name TEXT NOT NULL,
+    icon TEXT NOT NULL,
+    moment TEXT NOT NULL,
+    stars INTEGER NOT NULL,
+    days INTEGER NOT NULL,
+    active INTEGER NOT NULL DEFAULT 1,
+    created_at INTEGER NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS done (
+    kid_id TEXT NOT NULL,
+    task_id TEXT NOT NULL,
+    date TEXT NOT NULL,
+    stars INTEGER NOT NULL,
+    created_at INTEGER NOT NULL,
+    PRIMARY KEY (kid_id, task_id, date)
+  )`,
+  `CREATE TABLE IF NOT EXISTS pets (kid_id TEXT PRIMARY KEY, species TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS goals (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    stars INTEGER NOT NULL,
+    status TEXT NOT NULL DEFAULT 'active',
+    created_at INTEGER NOT NULL
+  )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS one_active_goal ON goals (status) WHERE status = 'active'`,
 ];
 
 const ready = new WeakSet();

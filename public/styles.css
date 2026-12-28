@@ -183,3 +183,54 @@ form label{display:grid;gap:4px;font-size:14px;color:var(--mut)}
   .bars .base span{right:auto;left:0}
 }
 .tick span{flex:none;white-space:nowrap}
+
+/* Tareas y estrellas */
+.stars{display:grid;grid-template-columns:minmax(0,380px) minmax(0,1fr);gap:28px;align-items:start}
+.petbox,.goal{border:1px solid var(--line);border-radius:12px;padding:18px;display:grid;gap:12px;background:var(--bg)}
+.petbox{border-top:6px solid var(--k)}
+.petbox h3,.goal h3,.org h3{font-size:20px}
+.petbox .big{font-size:36px}
+.goal p{margin:0}
+.pet{display:flex;gap:14px;align-items:center}
+.sprite{flex:none;width:128px;height:128px;display:grid;place-items:center;background:var(--zone);border-radius:12px}
+.sprite svg{width:108px;height:108px;shape-rendering:crispEdges}
+.nopet{font-size:56px}
+.hop svg{animation:hop .5s ease-out 2}
+@keyframes hop{50%{transform:translateY(-14px)}}
+.bubble{background:var(--zone);border-radius:10px;padding:8px 12px;font-size:15px}
+.petbox .track,.goal .track{height:12px;background:var(--line);border-radius:99px;overflow:hidden;margin:0}
+.petbox .track b,.goal .track b{display:block;height:100%;background:var(--k,var(--co));border-radius:99px}
+.small-t{font-size:14px}
+.week{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;text-align:center;font-size:13px;align-items:end}
+.week div{display:grid;justify-items:center}
+.week b{width:100%;max-width:26px;min-height:3px;background:var(--k);border-radius:4px 4px 0 0}
+.week small{color:var(--mut)}
+.species{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:10px}
+.species button{display:grid;justify-items:center;gap:6px;padding:10px 4px;font-size:14px;background:var(--bg)}
+.species svg{shape-rendering:crispEdges}
+.species [aria-pressed=true]{border-color:var(--co);box-shadow:0 0 0 1px var(--co)}
+.moment{margin-bottom:24px}
+.moment h3{font-size:20px;margin-bottom:10px}
+.count{font:600 14px Inter,sans-serif;padding:2px 10px;border-radius:99px;background:var(--zone);color:var(--mut)}
+.count.full{background:var(--up);color:var(--bg)}
+.tasks{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px}
+.task{display:grid;justify-items:center;align-content:start;gap:6px;padding:14px 10px;text-align:center;line-height:1.25;background:var(--bg);border-width:2px;font-weight:500;position:relative}
+.task .ic{font-size:30px;line-height:1.2}
+.task small{font-size:13px}
+.task.ok{border-color:var(--k);background:var(--zone);font-weight:600}
+.task.ok::after{content:"✓";position:absolute;top:6px;right:6px;width:24px;height:24px;border-radius:50%;background:var(--k);color:var(--bg);font-size:15px;line-height:24px}
+.team{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:10px}
+.org{margin-top:28px;border:1px solid var(--line);border-radius:12px;padding:0 18px}
+.org summary{padding:16px 0;font-weight:600;cursor:pointer}
+.org[open]{padding-bottom:18px}
+.org .fam{margin-top:0}
+.acts{display:flex;flex-wrap:wrap;gap:8px}
+.iconrow{grid-template-columns:90px 1fr!important}
+.days{border:0;padding:0;margin:0;display:flex;flex-wrap:wrap;gap:6px}
+.days legend{font-size:14px;color:var(--mut);padding:0 0 4px}
+.days label{display:block;position:relative}
+.days input{position:absolute;opacity:0;width:100%;height:100%;min-height:0;margin:0;cursor:pointer}
+.days span{display:block;padding:9px 11px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--mut);font-size:14px}
+.days input:checked+span{background:var(--co);border-color:var(--co);color:#fff}
+.days input:focus-visible+span{outline:3px solid var(--co);outline-offset:2px}
+@media (max-width:860px){.stars{grid-template-columns:minmax(0,1fr)}}
