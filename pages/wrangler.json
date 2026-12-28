@@ -1,0 +1,8 @@
+{
+  "$schema": "https://raw.githubusercontent.com/cloudflare/workers-sdk/main/packages/wrangler/config-schema.json",
+  "name": "jugandoalasfinanzas",
+  "pages_build_output_dir": "dist",
+  "compatibility_date": "2026-12-01",
+  "d1_databases": [{ "binding": "DB", "database_name": "jugando-a-las-finanzas", "database_id": "f94f09c5-3e44-4f73-98a9-41c7adde5234" }],
+  "env": { "preview": { "d1_databases": [] } }
+}
