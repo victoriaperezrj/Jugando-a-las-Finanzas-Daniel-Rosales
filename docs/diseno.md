@@ -1,0 +1,29 @@
+# Decisiones de diseño
+
+**Objetivo.** Pasar la app original, que funcionaba dentro de Claude, a una versión independiente para una sola familia, sin que el uso dependa de tener cuenta en Claude.
+
+**Fuera de alcance.** Varias familias, mover plata de verdad y traer datos de la versión anterior (no tenía movimientos ni exámenes cargados).
+
+## Alternativas
+
+| Opción | A favor | En contra |
+| --- | --- | --- |
+| **Cloudflare Worker + D1 (elegida)** | Página, servidor y base en un solo lugar. La base se crea sola al publicar. Se publica desde GitHub | Hay que mantener el manejo de usuarios propio |
+| Firebase | Usuarios y tiempo real resueltos | Los chicos necesitarían un correo, real o inventado, y corregir exámenes en el servidor exige el plan pago |
+| Supabase | Postgres y usuarios resueltos | El plan gratis limita los proyectos y los pausa por inactividad |
+
+## Diferencias con la original
+
+| Antes | Ahora | Por qué |
+| --- | --- | --- |
+| Examen con reintentos ilimitados y respuestas a la vista | Un intento por día, corregido en el servidor, sin mostrar cuáles estaban mal | Se podía aprobar todo por descarte en minutos |
+| El premio se sumaba solo | Lo confirma un adulto | Suma todos los meses del año |
+| Modo hijos guardado en el navegador | Permisos en el servidor | Se salía borrando los datos del navegador |
+| Un movimiento atrasado se perdía o cambiaba el pasado | La transferencia hecha queda fija y la diferencia pasa a la próxima | Lo que muestra la app tiene que coincidir con lo transferido |
+| Nombres en el código | Se cargan desde la app | El repo es público |
+
+## Seguridad
+
+- Claves y PIN con PBKDF2 y sal propia. Sesión en cookie `HttpOnly`, `Secure`, `SameSite=Strict`; en la base solo queda su hash.
+- Tras 5 errores seguidos el usuario se bloquea 30 segundos, y la espera se duplica hasta 1 hora. Un adulto lo destraba cambiando el PIN.
+- La primera cuenta exige `SETUP_CODE`, para que nadie se adueñe de una instalación recién publicada.

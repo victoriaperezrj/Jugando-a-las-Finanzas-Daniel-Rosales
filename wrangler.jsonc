@@ -1,0 +1,10 @@
+{
+  "$schema": "https://raw.githubusercontent.com/cloudflare/workers-sdk/main/packages/wrangler/config-schema.json",
+  "name": "jugando-a-las-finanzas",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "./public", "run_worker_first": ["/api/*"] },
+  // Sin database_id a propósito: Cloudflare crea la base en el primer deploy y la deja vinculada.
+  "d1_databases": [{ "binding": "DB" }],
+  "observability": { "enabled": true }
+}

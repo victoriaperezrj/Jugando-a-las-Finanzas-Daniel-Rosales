@@ -1,0 +1,70 @@
+const TABLES = [
+  `CREATE TABLE IF NOT EXISTS users (
+    id TEXT PRIMARY KEY,
+    role TEXT NOT NULL CHECK (role IN ('parent', 'kid')),
+    username TEXT NOT NULL UNIQUE,
+    name TEXT NOT NULL,
+    salt TEXT NOT NULL,
+    hash TEXT NOT NULL,
+    failed INTEGER NOT NULL DEFAULT 0,
+    locked_until INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL
+  )`,
+  // Una sola fila: garantiza que la instalación se configure una única vez aunque lleguen dos pedidos juntos.
+  `CREATE TABLE IF NOT EXISTS install (id INTEGER PRIMARY KEY CHECK (id = 1), owner_id TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS sessions (
+    token_hash TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    expires_at INTEGER NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS visits (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id TEXT NOT NULL,
+    started_at INTEGER NOT NULL,
+    last_at INTEGER NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS visits_by_user ON visits (user_id, last_at)`,
+  `CREATE TABLE IF NOT EXISTS config (id INTEGER PRIMARY KEY CHECK (id = 1), data TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS events (
+    id TEXT PRIMARY KEY,
+    kid_id TEXT NOT NULL,
+    name TEXT NOT NULL,
+    type TEXT NOT NULL,
+    amount INTEGER NOT NULL,
+    unit TEXT NOT NULL,
+    qty INTEGER NOT NULL,
+    date TEXT NOT NULL,
+    note TEXT NOT NULL,
+    created_by TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+  )`,
+  // status: failed | pending (aprobó, falta el OK de un padre) | approved | rejected
+  `CREATE TABLE IF NOT EXISTS attempts (
+    id TEXT PRIMARY KEY,
+    kid_id TEXT NOT NULL,
+    module TEXT NOT NULL,
+    date TEXT NOT NULL,
+    pct INTEGER NOT NULL,
+    status TEXT NOT NULL,
+    prize INTEGER NOT NULL,
+    created_at INTEGER NOT NULL,
+    UNIQUE (kid_id, module, date)
+  )`,
+  `CREATE TABLE IF NOT EXISTS payments (
+    kid_id TEXT NOT NULL,
+    month INTEGER NOT NULL,
+    amount INTEGER NOT NULL,
+    base INTEGER NOT NULL,
+    paid_at INTEGER NOT NULL,
+    PRIMARY KEY (kid_id, month)
+  )`,
+];
+
+const ready = new WeakSet();
+
+/** Crea las tablas la primera vez que se usa la base, para no depender de una migración manual. */
+export async function ensureSchema(db) {
+  if (ready.has(db)) return;
+  await db.batch(TABLES.map((sql) => db.prepare(sql)));
+  ready.add(db);
+}
