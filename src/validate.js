@@ -1,0 +1,70 @@
+import { YEAR, MODULE_IDS, DEFAULT_CONFIG, ipcKey } from '../public/calc.js';
+
+export class BadRequest extends Error {}
+const bad = (msg) => {
+  throw new BadRequest(msg);
+};
+
+const IPC_KEYS = Array.from({ length: 11 }, (_, i) => ipcKey(i + 1));
+const UNITS = ['vez', 'materia', 'mes'];
+
+export function text(v, label, max, { optional = false } = {}) {
+  if (optional && (v === undefined || v === null || v === '')) return '';
+  if (typeof v !== 'string' || !v.trim() || v.trim().length > max) bad(`${label}: escribí entre 1 y ${max} caracteres.`);
+  return v.trim();
+}
+
+export function number(v, label, min, max, { integer = false } = {}) {
+  if (typeof v !== 'number' || !Number.isFinite(v) || v < min || v > max || (integer && !Number.isInteger(v))) {
+    bad(`${label}: tiene que ser un número${integer ? ' entero' : ''} entre ${min} y ${max}.`);
+  }
+  return v;
+}
+
+export function oneOf(v, label, options) {
+  if (!options.includes(v)) bad(`${label}: valor no válido.`);
+  return v;
+}
+
+export function date(v, label) {
+  const ok = typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v)) && new Date(v).toISOString().slice(0, 10) === v;
+  return ok ? v : bad(`${label}: fecha no válida.`);
+}
+
+export function dateInYear(v) {
+  date(v, 'Fecha');
+  return +v.slice(0, 4) === YEAR ? v : bad(`Elegí una fecha de ${YEAR}.`);
+}
+
+export function username(v) {
+  const u = typeof v === 'string' ? v.trim().toLowerCase() : '';
+  return /^[a-z0-9._-]{3,30}$/.test(u) ? u : bad('Usuario: de 3 a 30 letras sin tilde, números, punto o guion.');
+}
+
+export function secret(v, role) {
+  if (role === 'kid') return typeof v === 'string' && /^\d{6}$/.test(v) ? v : bad('El PIN tiene que tener 6 números.');
+  return typeof v === 'string' && v.length >= 10 && v.length <= 200 ? v : bad('La clave de un adulto tiene que tener al menos 10 caracteres.');
+}
+
+export function config(c) {
+  if (!c || typeof c !== 'object') bad('Configuración no válida.');
+  const money = (v, label, min = 0) => number(v, label, min, 1e9, { integer: true });
+  if (!Array.isArray(c.rules) || c.rules.length > 50) bad('Reglas: hasta 50.');
+  return {
+    base: money(c.base, 'Mensualidad base'),
+    day: number(c.day, 'Día de transferencia', 1, 28, { integer: true }),
+    usd: number(c.usd, 'Dólar de referencia', 1, 1e9),
+    usdDate: c.usdDate ? date(c.usdDate, 'Fecha de la cotización') : DEFAULT_CONFIG.usdDate,
+    hora: money(c.hora, 'Hora de trabajo', 1),
+    ipc: Object.fromEntries(Object.entries(c.ipc ?? {}).map(([k, v]) => [oneOf(k, 'Mes del IPC', IPC_KEYS), number(v, 'IPC', -10, 100)])),
+    mods: Object.fromEntries(Object.entries(c.mods ?? {}).map(([k, v]) => [oneOf(k, 'Módulo', MODULE_IDS), money(v, 'Premio del módulo')])),
+    passPct: number(c.passPct, 'Nota para aprobar', 1, 100, { integer: true }),
+    rules: c.rules.map((r) => ({
+      id: text(r?.id, 'Regla', 40),
+      name: text(r.name, 'Nombre de la regla', 80),
+      type: oneOf(r.type, 'Tipo de regla', ['premio', 'costo']),
+      amount: money(r.amount, 'Monto de la regla'),
+      unit: oneOf(r.unit, 'Unidad de la regla', UNITS),
+    })),
+  };
+}

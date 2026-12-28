@@ -1,0 +1,16 @@
+{
+  "name": "jugando-a-las-finanzas",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "dev": "wrangler dev",
+    "test": "node --test --disable-warning=ExperimentalWarning test/*.test.js",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "wrangler": "^4.177.0"
+  }
+}
