@@ -19,6 +19,8 @@ const TABLES = [
   )`,
   // Una sola fila: crear una invitación reemplaza a la anterior.
   `CREATE TABLE IF NOT EXISTS invite (id INTEGER PRIMARY KEY CHECK (id = 1), token_hash TEXT NOT NULL, expires_at INTEGER NOT NULL)`,
+  // Link con el que los chicos entran eligiendo su nombre. Se guarda legible para poder volver a copiarlo: sin el PIN no abre nada.
+  `CREATE TABLE IF NOT EXISTS family_link (id INTEGER PRIMARY KEY CHECK (id = 1), token TEXT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS visits (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id TEXT NOT NULL,

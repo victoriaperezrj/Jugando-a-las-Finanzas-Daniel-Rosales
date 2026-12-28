@@ -10,13 +10,23 @@ App familiar para que los chicos aprendan a manejar su plata: la mensualidad sub
 - **Cronómetro y simulador**: cuánto trabajo cuesta cada peso y qué le hace la inflación al ahorro.
 - **Tareas y estrellas**: los adultos arman la lista de tareas. Cada una da estrellas que hacen crecer a la mascota del chico y acercan una meta de toda la familia. No se cambian por plata.
 - **Usuarios**: los adultos entran con clave y los chicos con un PIN de 6 números. Cada chico ve solo lo suyo.
+- **Link de los chicos**: uno solo para todos. Lo abren, tocan su nombre y ponen el PIN. Un adulto lo crea, lo cambia o lo desactiva desde **Familia**.
+- **Celular**: una sección por vez con una barra abajo. Se puede agregar a la pantalla de inicio como una app.
 
 ## Publicarla en Cloudflare (sin usar la terminal)
 
 1. En Cloudflare, entrá a **Workers & Pages → Create → Import a repository** y elegí este repo. Dejá los valores que propone y apagá **Enable Preview builds**, para que las versiones de prueba no usen los datos reales. La base ya está indicada en `wrangler.jsonc`; para publicar en otra cuenta, creá una base D1 ahí y cambiá su id en ese archivo.
 2. En el Worker creado, abrí **Settings → Variables and Secrets** y agregá un secreto llamado `SETUP_CODE` con un código largo inventado por vos.
 3. Abrí la dirección `…workers.dev` del Worker. La primera vez pide ese código y crea la cuenta del primer adulto.
-4. En **Familia**, creá un link de invitación para el otro adulto, que elige su propio usuario y clave, y agregá a los chicos.
+4. En **Familia**, creá un link de invitación para el otro adulto, que elige su propio usuario y clave, y agregá a los chicos. Después creá el **link de los chicos** y mandáselo.
+
+### Dirección propia (opcional)
+
+Las direcciones gratuitas siempre llevan un agregado (`…workers.dev`). Para usar solo el nombre hace falta un dominio propio:
+
+1. En Cloudflare, entrá a **Workers & Pages**, elegí el Worker y abrí la pestaña **Domains**.
+2. Comprá ahí el dominio: queda conectado solo. Si ya tenés uno, usá **Add Domain**.
+3. Entrá por la dirección nueva y creá ahí los links: los de la anterior apuntan a la anterior. Cuando todo funcione, en la misma pantalla podés apagar `workers.dev`.
 
 `SETUP_CODE` se usa una sola vez. Después de crear la primera cuenta se puede borrar.
 
@@ -49,6 +59,7 @@ npm test
 | `public/stars.js` | Etapas de la mascota, días de cada tarea y lista sugerida |
 | `public/pets.js` | Dibujos de las mascotas |
 | `public/app.js` | Interfaz |
+| `public/manifest.js` | Nombre e íconos al agregarla a la pantalla de inicio |
 | `src/api.js` | Rutas y permisos |
 | `src/auth.js` | Claves, sesiones y bloqueo por intentos |
 | `src/exam.js`, `src/quiz.js` | Exámenes y respuestas |

@@ -1,5 +1,6 @@
 import { calc, nextIndex, modulePrize, DEFAULT_CONFIG, MODULE_IDS } from '../public/calc.js';
 import { SPECIES, isDue } from '../public/stars.js';
+import MANIFEST from '../public/manifest.js';
 import { ensureSchema } from './schema.js';
 import { clearCookie, closeSession, currentUser, hashSecret, login, openSession, randomId, randomToken, sameText, sha256 } from './auth.js';
 import { grade, questions } from './exam.js';
@@ -100,6 +101,7 @@ async function state(db, me, now) {
     stars: await starsState(db, kids.map((k) => k.id), todayAR(now)),
     ...(parent && {
       people,
+      familyLink: (await db.prepare('SELECT token FROM family_link').first())?.token ?? null,
       invite: (await db.prepare('SELECT expires_at FROM invite WHERE expires_at > ?').bind(now).first())?.expires_at ?? null,
       visits: await all(db.prepare('SELECT user_id AS user, started_at AS start, last_at AS last FROM visits ORDER BY last_at DESC LIMIT 60')),
     }),
@@ -132,7 +134,7 @@ async function inviteHash(db, token, now) {
 
 const publicRoutes = {
   'GET /api/session': async ({ db, env, me }) => {
-    if (me) return json({ state: 'signed-in' });
+    if (me) return json({ state: 'signed-in', name: me.name, role: me.role });
     const installed = await db.prepare('SELECT 1 FROM install').first();
     return json({ state: installed ? 'signed-out' : 'setup', canSetup: !!env.SETUP_CODE });
   },
@@ -150,6 +152,16 @@ const publicRoutes = {
     }
     return json({ ok: true }, 200, { 'set-cookie': await openSession(db, user.id, now) });
   },
+
+  // Con el link de la familia, los chicos eligen su nombre y después ponen el PIN. Sin el link no se muestra ningún nombre.
+  'POST /api/family': async ({ db, body }) => {
+    const token = typeof body.token === 'string' ? body.token : '';
+    if (!(await db.prepare('SELECT 1 FROM family_link WHERE token = ?').bind(token).first())) return fail(410, 'El link de los chicos cambió. Pedile el nuevo a un adulto.');
+    return json({ kids: await all(db.prepare("SELECT u.username, u.name, p.species FROM users u LEFT JOIN pets p ON p.kid_id = u.id WHERE u.role = 'kid' ORDER BY u.rowid")) });
+  },
+
+  // Hace que el ícono agregado a la pantalla de inicio conserve el link de la familia (en iPhone no comparte datos con Safari).
+  'GET /api/manifest/:id': async ({ id }) => json({ ...MANIFEST, start_url: `/#familia=${id}` }, 200, { 'content-type': 'application/manifest+json' }),
 
   'POST /api/invite': async ({ db, body, now }) => ((await inviteHash(db, body.token, now)) ? json({ ok: true }) : inviteGone()),
 
@@ -359,6 +371,17 @@ const parentRoutes = {
     const status = check.oneOf(body.status, 'Estado', ['achieved', 'cancelled']);
     const r = await db.prepare("UPDATE goals SET status = ? WHERE id = ? AND status = 'active'").bind(status, id).run();
     return r.meta.changes ? json({ ok: true }) : fail(409, 'Esa meta ya se cerró.');
+  },
+
+  // Crear un link nuevo deja sin efecto el anterior.
+  'POST /api/family/link': async ({ db }) => {
+    await db.prepare('INSERT OR REPLACE INTO family_link (id, token) VALUES (1, ?)').bind(randomToken()).run();
+    return json({ ok: true }, 201);
+  },
+
+  'DELETE /api/family/link': async ({ db }) => {
+    await db.prepare('DELETE FROM family_link').run();
+    return json({ ok: true });
   },
 
   // El link se muestra una sola vez: en la base queda solo su hash.
