@@ -4,7 +4,8 @@
   "main": "src/worker.js",
   "compatibility_date": "2026-12-01",
   "assets": { "directory": "./public", "run_worker_first": ["/api/*"] },
-  // Sin database_id a propósito: Cloudflare crea la base en el primer deploy y la deja vinculada.
-  "d1_databases": [{ "binding": "DB" }],
+  // El id no es secreto: sin permisos en la cuenta de Cloudflare no da acceso a los datos.
+  // Para publicar en otra cuenta, reemplazalo por el id de una base D1 creada ahí.
+  "d1_databases": [{ "binding": "DB", "database_name": "jugando-a-las-finanzas", "database_id": "f94f09c5-3e44-4f73-98a9-41c7adde5234" }],
   "observability": { "enabled": true }
 }
