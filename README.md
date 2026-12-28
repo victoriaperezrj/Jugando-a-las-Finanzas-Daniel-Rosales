@@ -8,6 +8,7 @@ App familiar para que los chicos aprendan a manejar su plata: la mensualidad sub
 - **Transferencias**: un adulto marca cada una como hecha. Ese monto queda fijo y cualquier cambio posterior se compensa en la siguiente.
 - **Aprendé finanzas**: 5 módulos con 25 lecciones y un examen por módulo. Hay un intento por día, corrige el servidor y el premio se suma cuando un adulto lo confirma.
 - **Cronómetro y simulador**: cuánto trabajo cuesta cada peso y qué le hace la inflación al ahorro.
+- **Tareas y estrellas**: los adultos arman la lista de tareas. Cada una da estrellas que hacen crecer a la mascota del chico y acercan una meta de toda la familia. No se cambian por plata.
 - **Usuarios**: los adultos entran con clave y los chicos con un PIN de 6 números. Cada chico ve solo lo suyo.
 
 ## Publicarla en Cloudflare (sin usar la terminal)
@@ -45,6 +46,8 @@ npm test
 | --- | --- |
 | `public/calc.js` | Cálculo de la mensualidad, compartido por el navegador y el servidor |
 | `public/lessons.js` | Lecciones |
+| `public/stars.js` | Etapas de la mascota, días de cada tarea y lista sugerida |
+| `public/pets.js` | Dibujos de las mascotas |
 | `public/app.js` | Interfaz |
 | `src/api.js` | Rutas y permisos |
 | `src/auth.js` | Claves, sesiones y bloqueo por intentos |

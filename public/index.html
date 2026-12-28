@@ -27,7 +27,7 @@
     </div>
     <div class="top"><div class="sync" id="sync"></div><div class="mode" id="mode"></div><button type="button" id="logout">Cerrar sesión</button></div>
   </div>
-  <nav class="sec" aria-label="Secciones"><a href="#registrar" class="padres">Registrar</a><a href="#estado">Estado de cuenta</a><a href="#aprender">Aprendé finanzas</a><a href="#cronometro">Cronómetro</a><a href="#simulador">Simulador</a><a href="#movimientos">Movimientos</a><a href="#reglas">Reglas</a><a href="#familia" class="padres">Familia</a></nav>
+  <nav class="sec" aria-label="Secciones"><a href="#tareas" id="navtareas">Tareas y estrellas</a><a href="#registrar" class="padres">Registrar</a><a href="#estado">Estado de cuenta</a><a href="#aprender">Aprendé finanzas</a><a href="#cronometro">Cronómetro</a><a href="#simulador">Simulador</a><a href="#movimientos">Movimientos</a><a href="#reglas">Reglas</a><a href="#familia" class="padres">Familia</a></nav>
 </header>
 
 <main>
@@ -35,6 +35,55 @@
   <div id="inbox" class="inbox padres" hidden></div>
   <div class="kids" id="kids"></div>
 </div>
+
+<section id="tareas">
+  <div class="wrap">
+    <h2>Tareas y estrellas</h2>
+    <p class="mut">Cada tarea cumplida da estrellas: hacen crecer a la mascota y acercan la meta de la familia. Las estrellas no se cambian por plata.</p>
+    <div class="seg" data-kids="tk" style="max-width:420px;margin:14px 0" role="radiogroup" aria-label="Tareas de"></div>
+    <div class="stars">
+      <div class="stack">
+        <div class="petbox" id="petbox"></div>
+        <div class="goal" id="goal"></div>
+      </div>
+      <div id="today"></div>
+    </div>
+    <details class="padres org" id="org">
+      <summary>Organizar tareas y meta</summary>
+      <div class="fam">
+        <div class="stack">
+          <h3>Tareas cargadas</h3>
+          <div class="stack" id="tasklist"></div>
+        </div>
+        <div class="stack">
+          <form id="taskf" autocomplete="off">
+            <h3 id="taskft">Agregar una tarea</h3>
+            <div class="row2 iconrow">
+              <label>Dibujo<select id="ticon"></select></label>
+              <label>Tarea<input id="tname" maxlength="60" placeholder="Ej.: Darle de comer al perro" required></label>
+            </div>
+            <div class="row2">
+              <label>Momento<select id="tmoment"></select></label>
+              <label>Estrellas<select id="tstars"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select></label>
+            </div>
+            <label>Para<select id="tkid"></select></label>
+            <fieldset class="days" id="tdays"><legend>Días</legend></fieldset>
+            <div class="acts"><button class="pri" type="submit" id="tasksave">Agregar</button><button type="button" id="taskcancel" hidden>Cancelar</button></div>
+          </form>
+          <form id="goalf" autocomplete="off">
+            <h3>Nueva meta familiar</h3>
+            <p class="mut" style="margin:0">Algo para hacer juntos, como ir al cine o a tomar un helado. Suman las estrellas de todos desde hoy.</p>
+            <div class="row2">
+              <label>Meta<input id="gname" maxlength="60" placeholder="Ej.: Ir al cine" required></label>
+              <label>Estrellas<input id="gstars" type="number" min="1" max="10000" value="100" inputmode="numeric" required></label>
+            </div>
+            <button class="pri" type="submit">Empezar esta meta</button>
+          </form>
+        </div>
+      </div>
+    </details>
+  </div>
+</section>
 
 <section id="registrar" class="padres needs-kids">
   <div class="wrap grid2">

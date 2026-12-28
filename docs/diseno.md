@@ -22,6 +22,14 @@
 | Un movimiento atrasado se perdía o cambiaba el pasado | La transferencia hecha queda fija y la diferencia pasa a la próxima | Lo que muestra la app tiene que coincidir con lo transferido |
 | Nombres en el código | Se cargan desde la app | El repo es público |
 
+## Tareas y estrellas
+
+- **Las estrellas no se convierten en plata.** Pagar cada tarea de la casa convierte la ayuda en una negociación. La plata sigue dependiendo de las reglas de la mensualidad, y las estrellas dan una mascota que crece y una salida en familia.
+- **La meta es de todos.** Suma las estrellas de los hermanos, así colaboran en lugar de competir. Cada chico ve el total, pero no el detalle de los demás.
+- **La mascota no se enferma ni retrocede.** Un día sin tareas no castiga.
+- **Se marca solo el día de hoy** y sin aprobación de un adulto, que puede ver todo y desmarcar. Pedir permiso por cada cepillado de dientes haría que se deje de usar.
+- **Es opcional.** Hasta que un adulto carga tareas o una meta, los chicos no ven la sección.
+
 ## Seguridad
 
 - Claves y PIN con PBKDF2 y sal propia. Sesión en cookie `HttpOnly`, `Secure`, `SameSite=Strict`; en la base solo queda su hash.
