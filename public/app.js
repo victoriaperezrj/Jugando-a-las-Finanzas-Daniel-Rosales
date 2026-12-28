@@ -21,6 +21,7 @@ let exam = null; // { kid, module, date, questions, answers }
 let examResult = null;
 let editing = null; // usuario que se está editando en Familia
 let editingTask = null;
+let inviteLink = ''; // link recién creado: el servidor no lo vuelve a mostrar
 let choosingPet = false;
 
 // ---------- Servidor ----------
@@ -93,8 +94,12 @@ async function refresh() {
 }
 
 // ---------- Entrada ----------
+const inviteToken = () => location.hash.match(/^#invitacion=([a-f0-9]{64})$/)?.[1];
+const dropInvite = () => history.replaceState(null, '', location.pathname);
+
 async function showGate() {
   S = null;
+  inviteLink = '';
   lastRaw = '';
   exam = null;
   examResult = null;
@@ -109,7 +114,24 @@ async function showGate() {
     $('#gateform').innerHTML = `<h1>Jugando a las finanzas</h1><p class="dn">${esc(e.message)}</p><button type="button" id="retry">Reintentar</button>`;
     return;
   }
-  if (s.state === 'signed-in') return enter();
+  const token = inviteToken();
+  if (s.state === 'signed-in') {
+    if (token) {
+      dropInvite();
+      toast('Esa invitación es para otra persona: vos ya tenés tu cuenta. Sigue sirviendo.');
+    }
+    return enter();
+  }
+  let inviteError = '';
+  if (token && s.state === 'signed-out') {
+    try {
+      await api('POST', 'invite', { token });
+      return showJoin(token);
+    } catch (e) {
+      inviteError = e.message;
+      if (e.status === 410) dropInvite();
+    }
+  }
   if (s.state === 'setup' && !s.canSetup) {
     $('#gateform').innerHTML = '<h1>Falta un paso</h1><p>Cargá el secreto <b>SETUP_CODE</b> en la configuración del Worker en Cloudflare y volvé a abrir esta página. Es el código que habilita la primera cuenta.</p><button type="button" id="retry">Ya lo cargué</button>';
     return;
@@ -121,13 +143,24 @@ async function showGate() {
        <label>Código de instalación<input name="code" type="password" autocomplete="off" required></label>
        <label>Tu nombre<input name="name" maxlength="40" autocomplete="given-name" required></label>
        <label>Usuario para entrar<input name="username" maxlength="30" autocapitalize="none" spellcheck="false" autocomplete="username" required></label>
-       <label>Clave (10 caracteres o más)<input name="secret" type="password" minlength="10" autocomplete="new-password" required></label>
+       <label>Clave (4 caracteres o más)<input name="secret" type="password" minlength="4" autocomplete="new-password" required></label>
        <p class="dn" id="gerr" role="alert"></p><button class="pri" type="submit">Crear cuenta</button>`
     : `<h1>Jugando a las finanzas</h1>
        <label>Usuario<input name="username" maxlength="30" autocapitalize="none" spellcheck="false" autocomplete="username" required></label>
        <label>Clave o PIN<input name="secret" type="password" autocomplete="current-password" required></label>
-       <p class="dn" id="gerr" role="alert"></p><button class="pri" type="submit">Entrar</button>`;
+       <p class="dn" id="gerr" role="alert">${esc(inviteError)}</p><button class="pri" type="submit">Entrar</button>`;
   $('#gateform input').focus();
+}
+
+function showJoin(token) {
+  $('#gateform').dataset.mode = 'join';
+  $('#gateform').innerHTML = `<h1>¡Te damos la bienvenida!</h1><p class="mut">Creá tu cuenta con el usuario y la clave que quieras. Después vas a poder agregar a los chicos.</p>
+    <input type="hidden" name="token" value="${token}">
+    <label>Tu nombre<input name="name" maxlength="40" autocomplete="given-name" required></label>
+    <label>Usuario para entrar<input name="username" maxlength="30" autocapitalize="none" spellcheck="false" autocomplete="username" required></label>
+    <label>Clave (4 caracteres o más)<input name="secret" type="password" minlength="4" autocomplete="new-password" required></label>
+    <p class="dn" id="gerr" role="alert"></p><button class="pri" type="submit">Crear mi cuenta</button>`;
+  $('#gateform [name=name]').focus();
 }
 
 async function enter() {
@@ -149,6 +182,7 @@ $('#gateform').addEventListener('submit', async (e) => {
   btn.disabled = true;
   try {
     await api('POST', f.dataset.mode, Object.fromEntries(new FormData(f)));
+    if (f.dataset.mode === 'join') dropInvite();
     await enter();
   } catch (err) {
     const wait = err.data?.retryInSeconds;
@@ -766,7 +800,22 @@ function renderPeople() {
   $('#people').innerHTML = S.people
     .map((u) => `<div class="rowbox"><span><b>${esc(u.name)}</b> <span class="mut">· ${u.role === 'kid' ? 'entra con PIN' : 'adulto'} · usuario ${esc(u.username)}</span></span><button type="button" class="small" data-uedit="${u.id}">Cambiar</button></div>`)
     .join('');
+  renderInvite();
   renderUserForm();
+}
+
+function renderInvite() {
+  if (!S.invite) inviteLink = '';
+  const until = S.invite && new Date(S.invite).toLocaleDateString('es-AR', { day: 'numeric', month: 'long' });
+  $('#invite').innerHTML = `<h3>Invitar a otro adulto</h3>${
+    inviteLink
+      ? `<p>Mandale este link. Al abrirlo elige su usuario y su clave.</p><input id="invlink" readonly aria-label="Link de invitación" value="${esc(inviteLink)}">
+         <div class="acts"><button type="button" class="pri" id="invcopy">Copiar</button>${navigator.share ? '<button type="button" id="invshare">Compartir</button>' : ''}<button type="button" id="invdel">Cancelar invitación</button></div>
+         <p class="mut small-t">Sirve una sola vez y hasta el ${until}. Mandáselo solo a esa persona: va a tener los mismos permisos que vos.</p>`
+      : S.invite
+        ? `<p>Hay una invitación sin usar, que vence el ${until}. Por seguridad, el link no se vuelve a mostrar.</p><div class="acts"><button type="button" class="pri" id="invnew">Crear otra</button><button type="button" id="invdel">Cancelar invitación</button></div>`
+        : '<p>Creá un link y mandáselo. Quien lo abre elige su propio usuario y clave.</p><div class="acts"><button type="button" class="pri" id="invnew">Crear link de invitación</button></div>'
+  }`;
 }
 
 function renderUserForm() {
@@ -774,7 +823,7 @@ function renderUserForm() {
   $('#userft').textContent = editing ? `Cambiar a ${editing.name}` : 'Agregar a alguien';
   $('#roleseg').hidden = $('#uuserl').hidden = !!editing;
   $('#uuser').required = $('#usec').required = !editing;
-  $('#usecl').textContent = (role === 'kid' ? 'PIN de 6 números' : 'Clave de 10 caracteres o más') + (editing ? ' (vacío = no cambia)' : '');
+  $('#usecl').textContent = (role === 'kid' ? 'PIN de 6 números' : 'Clave de 4 caracteres o más') + (editing ? ' (vacío = no cambia)' : '');
   $('#usec').inputMode = role === 'kid' ? 'numeric' : 'text';
   $('#usec').maxLength = role === 'kid' ? 6 : 200;
   $('#usersave').textContent = editing ? 'Guardar' : 'Agregar';
@@ -917,6 +966,13 @@ document.addEventListener('click', async (e) => {
   }
   if (b.id === 'taskcancel') return fillTaskForm(null);
   if (d.goal) return (d.goal === 'achieved' || sure(b)) && act(() => api('POST', `goals/${d.id}`, { status: d.goal }), d.goal === 'achieved' ? '¡Meta cumplida!' : 'Meta cancelada');
+  if (b.id === 'invnew') return act(async () => (inviteLink = `${location.origin}/#invitacion=${(await api('POST', 'invites')).token}`));
+  if (b.id === 'invdel') return sure(b) && act(() => api('DELETE', 'invites'), 'Invitación cancelada');
+  if (b.id === 'invcopy') {
+    $('#invlink').select();
+    return navigator.clipboard.writeText(inviteLink).then(() => toast('Link copiado'), () => toast('No se pudo copiar. Copialo a mano.', true));
+  }
+  if (b.id === 'invshare') return navigator.share({ title: 'Jugando a las finanzas', url: inviteLink }).catch(() => {});
   if (d.uedit) {
     editing = S.people.find((u) => u.id === d.uedit);
     $('#uname').value = editing.name;
@@ -1002,6 +1058,8 @@ $('#userf').addEventListener('submit', async (e) => {
     : await act(() => api('POST', 'users', { role: picked('role'), name, username: $('#uuser').value, secret }), `${name} ya puede entrar`);
   if (ok) resetUserForm();
 });
+
+window.addEventListener('hashchange', () => inviteToken() && showGate());
 
 const poll = () => S && !document.hidden && refresh();
 setInterval(poll, POLL_MS);

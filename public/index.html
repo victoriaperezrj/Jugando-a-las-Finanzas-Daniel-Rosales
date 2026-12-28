@@ -212,6 +212,8 @@
     <p class="mut">Cada persona entra con su propio usuario. Si alguien olvida su PIN o su clave, cambiásela acá: eso también cierra sus sesiones abiertas.</p>
     <div class="fam">
       <div class="stack" id="people"></div>
+      <div class="stack">
+      <div class="invite" id="invite"></div>
       <form id="userf" autocomplete="off">
         <h3 style="font-size:20px" id="userft">Agregar a alguien</h3>
         <div class="seg" id="roleseg" role="radiogroup" aria-label="Tipo de usuario" style="--k:var(--co)">
@@ -223,6 +225,7 @@
         <label><span id="usecl"></span><input id="usec" type="password" autocomplete="new-password"></label>
         <div class="acts" style="display:flex;gap:10px"><button class="pri" type="submit" id="usersave">Agregar</button><button type="button" id="usercancel" hidden>Cancelar</button></div>
       </form>
+      </div>
     </div>
     <h3 style="font-size:22px;margin:28px 0 6px">Quién usó la app</h3>
     <div class="scroll"><table><thead><tr><th>Persona</th><th>Fecha</th><th>Horario</th><th>Duración</th></tr></thead><tbody id="visits"></tbody></table></div>

@@ -44,7 +44,7 @@ export function username(v) {
 
 export function secret(v, role) {
   if (role === 'kid') return typeof v === 'string' && /^\d{6}$/.test(v) ? v : bad('El PIN tiene que tener 6 números.');
-  return typeof v === 'string' && v.length >= 10 && v.length <= 200 ? v : bad('La clave de un adulto tiene que tener al menos 10 caracteres.');
+  return typeof v === 'string' && v.length >= 4 && v.length <= 200 ? v : bad('La clave tiene que tener al menos 4 caracteres.');
 }
 
 export function config(c) {

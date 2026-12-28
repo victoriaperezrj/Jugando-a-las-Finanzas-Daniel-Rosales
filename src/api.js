@@ -1,7 +1,7 @@
 import { calc, nextIndex, modulePrize, DEFAULT_CONFIG, MODULE_IDS } from '../public/calc.js';
 import { SPECIES, isDue } from '../public/stars.js';
 import { ensureSchema } from './schema.js';
-import { clearCookie, closeSession, currentUser, hashSecret, login, openSession, randomId, sameText, sha256 } from './auth.js';
+import { clearCookie, closeSession, currentUser, hashSecret, login, openSession, randomId, randomToken, sameText, sha256 } from './auth.js';
 import { grade, questions } from './exam.js';
 import * as check from './validate.js';
 
@@ -100,21 +100,35 @@ async function state(db, me, now) {
     stars: await starsState(db, kids.map((k) => k.id), todayAR(now)),
     ...(parent && {
       people,
+      invite: (await db.prepare('SELECT expires_at FROM invite WHERE expires_at > ?').bind(now).first())?.expires_at ?? null,
       visits: await all(db.prepare('SELECT user_id AS user, started_at AS start, last_at AS last FROM visits ORDER BY last_at DESC LIMIT 60')),
     }),
   };
 }
 
-async function createUser(db, role, body, now) {
+/** Con `invite`, el usuario se crea solo si esa invitación todavía existe. */
+async function createUser(db, role, body, now, invite = null) {
   const user = { id: randomId(), role, name: check.text(body.name, 'Nombre', 40), username: check.username(body.username) };
   const { salt, hash } = await hashSecret(check.secret(body.secret, role));
   const insert = db
-    .prepare('INSERT INTO users (id, role, username, name, salt, hash, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
-    .bind(user.id, role, user.username, user.name, salt, hash, now);
+    .prepare(
+      `INSERT INTO users (id, role, username, name, salt, hash, created_at)
+       SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7 WHERE ?8 IS NULL OR EXISTS (SELECT 1 FROM invite WHERE token_hash = ?8)`,
+    )
+    .bind(user.id, role, user.username, user.name, salt, hash, now, invite);
   return { user, insert };
 }
 
 const isDuplicate = (e) => /UNIQUE|PRIMARY KEY/i.test(String(e?.message));
+
+const INVITE_DAYS = 7;
+const inviteGone = () => fail(410, 'Esta invitación ya se usó o venció. Pedí una nueva.');
+
+async function inviteHash(db, token, now) {
+  if (typeof token !== 'string' || !/^[a-f0-9]{64}$/.test(token)) return null;
+  const hash = await sha256(token);
+  return (await db.prepare('SELECT 1 FROM invite WHERE token_hash = ? AND expires_at > ?').bind(hash, now).first()) ? hash : null;
+}
 
 const publicRoutes = {
   'GET /api/session': async ({ db, env, me }) => {
@@ -135,6 +149,24 @@ const publicRoutes = {
       throw e;
     }
     return json({ ok: true }, 200, { 'set-cookie': await openSession(db, user.id, now) });
+  },
+
+  'POST /api/invite': async ({ db, body, now }) => ((await inviteHash(db, body.token, now)) ? json({ ok: true }) : inviteGone()),
+
+  // Quien trae una invitación vigente crea su propia cuenta de adulto.
+  'POST /api/join': async ({ db, body, now }) => {
+    const hash = await inviteHash(db, body.token, now);
+    if (!hash) return inviteGone();
+    const { user, insert } = await createUser(db, 'parent', body, now, hash);
+    try {
+      // Las dos operaciones van juntas: si el usuario está repetido, la invitación sigue sirviendo.
+      const [created] = await db.batch([insert, db.prepare('DELETE FROM invite WHERE token_hash = ?').bind(hash)]);
+      if (!created.meta.changes) return inviteGone();
+    } catch (e) {
+      if (isDuplicate(e)) return fail(409, 'Ese usuario ya existe. Elegí otro.');
+      throw e;
+    }
+    return json({ ok: true }, 201, { 'set-cookie': await openSession(db, user.id, now) });
   },
 
   'POST /api/login': async ({ db, body, now }) => {
@@ -327,6 +359,18 @@ const parentRoutes = {
     const status = check.oneOf(body.status, 'Estado', ['achieved', 'cancelled']);
     const r = await db.prepare("UPDATE goals SET status = ? WHERE id = ? AND status = 'active'").bind(status, id).run();
     return r.meta.changes ? json({ ok: true }) : fail(409, 'Esa meta ya se cerró.');
+  },
+
+  // El link se muestra una sola vez: en la base queda solo su hash.
+  'POST /api/invites': async ({ db, now }) => {
+    const token = randomToken();
+    await db.prepare('INSERT OR REPLACE INTO invite (id, token_hash, expires_at) VALUES (1, ?, ?)').bind(await sha256(token), now + INVITE_DAYS * DAY).run();
+    return json({ token }, 201);
+  },
+
+  'DELETE /api/invites': async ({ db }) => {
+    await db.prepare('DELETE FROM invite').run();
+    return json({ ok: true });
   },
 
   'POST /api/users': async ({ db, body, now }) => {

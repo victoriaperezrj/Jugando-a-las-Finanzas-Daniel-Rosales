@@ -17,6 +17,8 @@ const TABLES = [
     user_id TEXT NOT NULL,
     expires_at INTEGER NOT NULL
   )`,
+  // Una sola fila: crear una invitación reemplaza a la anterior.
+  `CREATE TABLE IF NOT EXISTS invite (id INTEGER PRIMARY KEY CHECK (id = 1), token_hash TEXT NOT NULL, expires_at INTEGER NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS visits (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id TEXT NOT NULL,

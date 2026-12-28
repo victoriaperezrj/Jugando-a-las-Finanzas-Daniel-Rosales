@@ -156,7 +156,7 @@ test('usuarios repetidos o con PIN corto se rechazan', async () => {
   const { parent } = await family();
   assert.equal((await parent('POST', '/api/users', { role: 'kid', name: 'X', username: 'hijo0', secret: '123456' })).status, 409);
   assert.equal((await parent('POST', '/api/users', { role: 'kid', name: 'X', username: 'hijo9', secret: '1234' })).status, 400);
-  assert.equal((await parent('POST', '/api/users', { role: 'parent', name: 'X', username: 'otro', secret: 'corta' })).status, 400);
+  assert.equal((await parent('POST', '/api/users', { role: 'parent', name: 'X', username: 'otro', secret: 'abc' })).status, 400);
 });
 
 test('las visitas seguidas se cuentan como una', async () => {
