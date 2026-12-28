@@ -23,6 +23,7 @@ let editing = null; // usuario que se está editando en Familia
 let editingTask = null;
 let inviteLink = ''; // link recién creado: el servidor no lo vuelve a mostrar
 let choosingPet = false;
+let tab = ''; // sección abierta en el celular
 
 // ---------- Servidor ----------
 class ApiError extends Error {
@@ -35,14 +36,19 @@ class ApiError extends Error {
 
 async function api(method, path, body) {
   let res;
+  const limit = new AbortController();
+  const timer = setTimeout(() => limit.abort(), 15_000);
   try {
     res = await fetch(`/api/${path}`, {
+      signal: limit.signal,
       method,
       headers: method === 'GET' ? {} : { 'x-jf': '1', 'content-type': 'application/json' },
       body: method === 'GET' ? undefined : JSON.stringify(body ?? {}),
     });
   } catch {
     throw new ApiError(0, { error: 'Sin conexión. Revisá internet y probá de nuevo.' });
+  } finally {
+    clearTimeout(timer);
   }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new ApiError(res.status, data);
@@ -78,6 +84,7 @@ async function refresh() {
   try {
     const data = await api('GET', 'state');
     $('#sync').textContent = `Actualizado ${time(Date.now())}`;
+    $('#sync').classList.remove('off');
     const { visits, ...rest } = data;
     S = data;
     const raw = JSON.stringify(rest);
@@ -90,12 +97,44 @@ async function refresh() {
   } catch (e) {
     if (e.status === 401) return showGate();
     $('#sync').textContent = 'Sin conexión: puede haber cambios que no ves';
+    $('#sync').classList.add('off');
   }
 }
 
 // ---------- Entrada ----------
 const inviteToken = () => location.hash.match(/^#invitacion=([a-f0-9]{64})$/)?.[1];
-const dropInvite = () => history.replaceState(null, '', location.pathname);
+const familyToken = () => location.hash.match(/^#familia=([a-f0-9]{64})$/)?.[1];
+const dropHash = () => history.replaceState(null, '', location.pathname);
+const installed = () => navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+
+/** El link de la familia queda recordado en este dispositivo, para no tener que abrirlo cada vez. */
+const device = {
+  get family() {
+    try {
+      return localStorage.getItem('familia') ?? '';
+    } catch {
+      return this.memory ?? ''; // navegación privada: vale solo mientras la página está abierta
+    }
+  },
+  set family(token) {
+    this.memory = token;
+    try {
+      if (token) localStorage.setItem('familia', token);
+      else localStorage.removeItem('familia');
+    } catch {}
+    $('#manifest').href = `/api/manifest/${token || 'general'}`;
+  },
+};
+
+const gateHtml = (mode, html) => {
+  $('#gateform').dataset.mode = mode;
+  $('#gateform').innerHTML = html;
+};
+const errorLine = (text = '') => `<p class="dn" id="gerr" role="alert">${esc(text)}</p>`;
+const userField = '<label>Usuario para entrar<input name="username" maxlength="30" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="username" required></label>';
+const newSecretField = '<label>Clave (4 caracteres o más)<input name="secret" type="password" minlength="4" autocomplete="new-password" required></label>';
+
+let gateKids = [];
 
 async function showGate() {
   S = null;
@@ -111,56 +150,102 @@ async function showGate() {
   try {
     s = await api('GET', 'session');
   } catch (e) {
-    $('#gateform').innerHTML = `<h1>Jugando a las finanzas</h1><p class="dn">${esc(e.message)}</p><button type="button" id="retry">Reintentar</button>`;
-    return;
+    return gateHtml('', `<h1>Jugando a las finanzas</h1><p class="dn">${esc(e.message)}</p><button type="button" id="retry">Reintentar</button>`);
   }
-  const token = inviteToken();
+  const invite = inviteToken();
+  const family = familyToken();
+  device.family = family || device.family;
   if (s.state === 'signed-in') {
-    if (token) {
-      dropInvite();
-      toast('Esa invitación es para otra persona: vos ya tenés tu cuenta. Sigue sirviendo.');
-    }
+    // Quien abre un link con su sesión iniciada decide: antes entraba directo a su perfil y parecía que el link estaba mal.
+    if (invite || (family && s.role === 'parent' && !installed())) return showSwitch(s, !!invite);
+    if (family) dropHash();
     return enter();
   }
-  let inviteError = '';
-  if (token && s.state === 'signed-out') {
+  if (s.state === 'setup') return showSetup(s.canSetup);
+  if (invite) {
     try {
-      await api('POST', 'invite', { token });
-      return showJoin(token);
+      await api('POST', 'invite', { token: invite });
+      return showJoin(invite);
     } catch (e) {
-      inviteError = e.message;
-      if (e.status === 410) dropInvite();
+      if (e.status === 410) dropHash();
+      return showLogin(e.message);
     }
   }
-  if (s.state === 'setup' && !s.canSetup) {
-    $('#gateform').innerHTML = '<h1>Falta un paso</h1><p>Cargá el secreto <b>SETUP_CODE</b> en la configuración del Worker en Cloudflare y volvé a abrir esta página. Es el código que habilita la primera cuenta.</p><button type="button" id="retry">Ya lo cargué</button>';
-    return;
-  }
-  const setup = s.state === 'setup';
-  $('#gateform').dataset.mode = setup ? 'setup' : 'login';
-  $('#gateform').innerHTML = setup
-    ? `<h1>Primera vez</h1><p class="mut">Creá la cuenta del primer adulto. Después vas a poder agregar al resto de la familia.</p>
-       <label>Código de instalación<input name="code" type="password" autocomplete="off" required></label>
-       <label>Tu nombre<input name="name" maxlength="40" autocomplete="given-name" required></label>
-       <label>Usuario para entrar<input name="username" maxlength="30" autocapitalize="none" spellcheck="false" autocomplete="username" required></label>
-       <label>Clave (4 caracteres o más)<input name="secret" type="password" minlength="4" autocomplete="new-password" required></label>
-       <p class="dn" id="gerr" role="alert"></p><button class="pri" type="submit">Crear cuenta</button>`
-    : `<h1>Jugando a las finanzas</h1>
-       <label>Usuario<input name="username" maxlength="30" autocapitalize="none" spellcheck="false" autocomplete="username" required></label>
-       <label>Clave o PIN<input name="secret" type="password" autocomplete="current-password" required></label>
-       <p class="dn" id="gerr" role="alert">${esc(inviteError)}</p><button class="pri" type="submit">Entrar</button>`;
+  if (family) dropHash();
+  return device.family ? showKids() : showLogin();
+}
+
+function showSwitch(s, invite) {
+  gateHtml(
+    '',
+    `<h1>${invite ? 'Abriste una invitación' : 'Abriste el link de los chicos'}</h1>
+     <p>En este dispositivo está abierta la cuenta de <b>${esc(s.name)}</b>.</p>
+     <p class="mut">${invite ? 'Si la invitación es para otra persona, mandale el link: no se gasta por haberlo abierto.' : 'Los chicos lo abren en su celular, tocan su nombre y ponen el PIN.'}</p>
+     <button type="button" class="pri" id="stay">Seguir como ${esc(s.name)}</button>
+     <button type="button" id="switch">${invite ? 'Cerrar sesión y crear la cuenta nueva acá' : 'Cerrar sesión y entrar como chico acá'}</button>`,
+  );
+}
+
+function showSetup(ready) {
+  if (!ready) return gateHtml('', '<h1>Falta un paso</h1><p>Cargá el secreto <b>SETUP_CODE</b> en la configuración del Worker en Cloudflare y volvé a abrir esta página. Es el código que habilita la primera cuenta.</p><button type="button" id="retry">Ya lo cargué</button>');
+  gateHtml(
+    'setup',
+    `<h1>Primera vez</h1><p class="mut">Creá la cuenta del primer adulto. Después vas a poder agregar al resto de la familia.</p>
+     <label>Código de instalación<input name="code" type="password" autocomplete="off" required></label>
+     <label>Tu nombre<input name="name" maxlength="40" autocomplete="given-name" required></label>
+     ${userField}${newSecretField}${errorLine()}<button class="pri" type="submit">Crear cuenta</button>`,
+  );
   $('#gateform input').focus();
 }
 
 function showJoin(token) {
-  $('#gateform').dataset.mode = 'join';
-  $('#gateform').innerHTML = `<h1>¡Te damos la bienvenida!</h1><p class="mut">Creá tu cuenta con el usuario y la clave que quieras. Después vas a poder agregar a los chicos.</p>
-    <input type="hidden" name="token" value="${token}">
-    <label>Tu nombre<input name="name" maxlength="40" autocomplete="given-name" required></label>
-    <label>Usuario para entrar<input name="username" maxlength="30" autocapitalize="none" spellcheck="false" autocomplete="username" required></label>
-    <label>Clave (4 caracteres o más)<input name="secret" type="password" minlength="4" autocomplete="new-password" required></label>
-    <p class="dn" id="gerr" role="alert"></p><button class="pri" type="submit">Crear mi cuenta</button>`;
+  gateHtml(
+    'join',
+    `<h1>¡Te damos la bienvenida!</h1><p class="mut">Creá tu cuenta con el usuario y la clave que quieras. Después vas a poder agregar a los chicos.</p>
+     <input type="hidden" name="token" value="${token}">
+     <label>Tu nombre<input name="name" maxlength="40" autocomplete="given-name" required></label>
+     ${userField}${newSecretField}${errorLine()}<button class="pri" type="submit">Crear mi cuenta</button>`,
+  );
   $('#gateform [name=name]').focus();
+}
+
+function showLogin(error = '') {
+  gateHtml(
+    'login',
+    `<h1>Jugando a las finanzas</h1>
+     <label>Usuario<input name="username" maxlength="30" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="username" required></label>
+     <label>Clave o PIN<input name="secret" type="password" autocomplete="current-password" required></label>
+     ${errorLine(error)}<button class="pri" type="submit">Entrar</button>${device.family ? '<button type="button" id="tokids">Soy uno de los chicos</button>' : ''}`,
+  );
+  $('#gateform input').focus();
+}
+
+async function showKids() {
+  try {
+    ({ kids: gateKids } = await api('POST', 'family', { token: device.family }));
+  } catch (e) {
+    if (e.status === 410) device.family = '';
+    return showLogin(e.message);
+  }
+  if (!gateKids.length) return showLogin();
+  gateHtml(
+    '',
+    `<h1>¿Quién juega?</h1><div class="who">${gateKids.map((k, i) => `<button type="button" data-who="${i}" style="--k:${COLORS[i % COLORS.length]}">${face(k)}<b>${esc(k.name)}</b></button>`).join('')}</div>
+     <button type="button" id="tologin">Entrar como adulto</button>`,
+  );
+}
+
+const face = (k) => (k.species ? petSvg(k.species, 1, 72) : '<span class="nopet">🥚</span>');
+
+function showPin(k) {
+  gateHtml(
+    'login',
+    `<div class="hello">${face(k)}<h1>¡Hola, ${esc(k.name)}!</h1></div>
+     <input type="hidden" name="username" value="${esc(k.username)}">
+     <label>Tu PIN de 6 números<input class="pin" name="secret" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="off" required></label>
+     ${errorLine()}<button class="pri" type="submit">Entrar</button><button type="button" id="tokids">No soy ${esc(k.name)}</button>`,
+  );
+  $('#gateform .pin').focus();
 }
 
 async function enter() {
@@ -168,11 +253,18 @@ async function enter() {
   editing = null;
   editingTask = null;
   choosingPet = false;
+  tab = '';
+  resetUserForm();
   await refresh();
-  if (!S) return;
+  if (!S) {
+    // Se cortó la conexión justo al entrar: la sesión ya está abierta, alcanza con reintentar.
+    if (!$('#gateform').querySelector('[type=submit]:enabled, #retry')) gateHtml('', '<h1>Jugando a las finanzas</h1><p class="dn">Sin conexión. Revisá internet y probá de nuevo.</p><button type="button" id="retry">Reintentar</button>');
+    return;
+  }
   $('#gate').hidden = true;
   $('#gateform').innerHTML = '';
   $('#app').hidden = false;
+  openSection();
 }
 
 $('#gateform').addEventListener('submit', async (e) => {
@@ -182,13 +274,25 @@ $('#gateform').addEventListener('submit', async (e) => {
   btn.disabled = true;
   try {
     await api('POST', f.dataset.mode, Object.fromEntries(new FormData(f)));
-    if (f.dataset.mode === 'join') dropInvite();
+    if (f.dataset.mode === 'join') dropHash();
     await enter();
   } catch (err) {
     const wait = err.data?.retryInSeconds;
     $('#gerr').textContent = err.message + (wait ? ` Faltan ${wait < 90 ? `${wait} segundos` : `${Math.ceil(wait / 60)} minutos`}.` : '');
     btn.disabled = false;
+    const pin = f.querySelector('.pin');
+    if (pin) {
+      pin.value = '';
+      pin.focus();
+    }
   }
+});
+
+// Con el sexto número del PIN entra solo.
+$('#gateform').addEventListener('input', (e) => {
+  if (!e.target.matches('.pin')) return;
+  e.target.value = e.target.value.replace(/\D/g, '');
+  if (e.target.value.length === 6) e.target.form.querySelector('[type=submit]').click();
 });
 
 // ---------- Formatos ----------
@@ -237,7 +341,7 @@ const picked = (name) => $(`input[name=${name}]:checked`)?.value;
 function render() {
   const parent = isParent();
   document.body.classList.toggle('kid-mode', !parent);
-  $('#mode').textContent = `${parent ? 'Modo padres' : 'Modo hijos'} · ${S.me.name}`;
+  $('#mode').innerHTML = `<span class="lg">${parent ? 'Modo padres' : 'Modo hijos'} · </span>${esc(S.me.name)}`;
   $('#kidrules').hidden = parent;
   $('#year').textContent = YEAR;
   const names = new Intl.ListFormat('es').format(S.kids.map((k) => k.name));
@@ -250,6 +354,7 @@ function render() {
   renderConfig();
   renderPeople();
   renderStars();
+  renderFamilyLink();
   if (S.kids.length) {
     renderRuleOptions();
     renderStatement();
@@ -258,6 +363,46 @@ function render() {
     renderClock();
   }
   simulate();
+  renderTabs();
+}
+
+// En el celular se ve una sección por vez, con una barra abajo. En pantallas grandes se ve todo junto.
+const TABS = {
+  kid: [
+    ['tareas', '⭐', 'Hoy'],
+    ['plata', '💰', 'Mi plata', 'estado', 'movimientos'],
+    ['aprender', '📚', 'Aprender'],
+    ['cronometro', '🎮', 'Jugar', 'simulador'],
+    ['reglas', '📋', 'Reglas', 'pie'],
+  ],
+  parent: [
+    ['plata', '🏠', 'Resumen', 'estado'],
+    ['tareas', '⭐', 'Tareas'],
+    ['registrar', '✍️', 'Registrar', 'movimientos'],
+    ['aprender', '📚', 'Aprender', 'cronometro', 'simulador'],
+    ['familia', '👪', 'Familia', 'reglas', 'pie'],
+  ],
+};
+const sectionsOf = ([first, , , ...rest]) => [first, ...rest];
+
+function renderTabs() {
+  const list = TABS[S.me.role].filter((t) => !$(`#${t[0]}`).hidden);
+  if (!list.some((t) => t[0] === tab)) tab = list[0][0];
+  const open = sectionsOf(list.find((t) => t[0] === tab));
+  const pending = isParent() && S.attempts.some((a) => a.status === 'pending');
+  $$('main > *, #pie').forEach((x) => x.classList.toggle('on', open.includes(x.id)));
+  $('#tabs').innerHTML = list.map(([id, icon, label]) => `<a href="#${id}"${id === tab ? ' aria-current="page"' : ''}><span aria-hidden="true">${icon}</span>${label}${id === 'plata' && pending ? '<i title="Hay exámenes para confirmar"></i>' : ''}</a>`).join('');
+}
+
+/** Abre la sección que nombra la dirección (#aprender). Así también funciona el botón Atrás del celular. */
+function openSection() {
+  const id = location.hash.slice(1);
+  const t = S && TABS[S.me.role].find((x) => sectionsOf(x).includes(id));
+  if (!t) return;
+  tab = t[0];
+  renderTabs();
+  if (id === tab) scrollTo(0, $('#tabs').offsetHeight ? 0 : scrollY);
+  else $(`#${id}`).scrollIntoView();
 }
 
 function renderPickers() {
@@ -387,6 +532,15 @@ function renderStatement() {
     if (x.paid) return `<span class="up">✓ Hecha</span>${isParent() ? ` <button type="button" class="small" data-unpay="${x.m}" data-kid="${kid}">Deshacer</button>` : ''}`;
     return isParent() && x.m <= limit ? `<button type="button" class="small" data-pay="${x.m}" data-kid="${kid}" data-amount="${x.t}">Marcar hecha</button>` : dash;
   };
+  const line = (label, v, cls = '') => (v ? `<span>${label}</span><span class="${cls}">${sg(v)}</span>` : '');
+  $('#stmtm').innerHTML = rows
+    .map(
+      (x) => `<details${x.m === ni ? ' open class="nx"' : ''}><summary><span>${day(x.m)}${x.paid ? ' <b class="up">✓</b>' : ''}</span><b>${fmt(x.t)}</b></summary>
+      <div class="brk"><span>Mensualidad${x.m ? ` <span class="mut">(IPC ${ipcName(x.m)} ${x.ipc === null ? 'pendiente' : pc(x.ipc)})</span>` : ''}</span><span>${fmt(x.b)}</span>
+      ${line('Premio por módulos', x.mb, 'up')}${line('Premios del mes anterior', x.p, 'up')}${line('Costos del mes anterior', -x.c, 'dn')}${line('Deuda o diferencia anterior', x.carry, x.carry < 0 ? 'dn' : 'up')}${x.paid ? '' : line('Queda debiendo', x.next, 'dn')}
+      <span>En dólares</span><span>${U(x.t)}</span><span>Horas de trabajo</span><span>${H(x.t, x.m)}</span></div>${status(x) === dash ? '' : `<p>${status(x)}</p>`}</details>`,
+    )
+    .join('');
   const total = (f) => rows.reduce((a, x) => a + f(x), 0);
   const t = total((x) => x.t);
   $('#stmt').innerHTML = `<thead><tr><th>Transferencia</th><th>Ajuste IPC</th><th>Mensualidad</th><th>Premio módulos</th><th>Premios mes anterior</th><th>Costos mes anterior</th><th>Deuda o diferencia</th><th>Recibe</th><th>En dólares</th><th>Horas de trabajo</th><th>Estado</th></tr></thead><tbody>${rows
@@ -415,7 +569,7 @@ function renderList() {
       const k = kidById(e.kid);
       const v = e.amount * e.qty * (e.type === 'premio' ? 1 : -1);
       const [, m, d] = e.date.split('-').map(Number);
-      return `<div class="mv" style="--k:${color(k)}"><span class="dot"></span><div><b>${esc(e.name)}</b>${e.qty > 1 ? ` × ${e.qty}` : ''}<small>${esc(k.name)} · ${d} de ${MONTHS[m - 1]}${e.note ? ` · ${esc(e.note)}` : ''}</small></div><span class="amt ${v >= 0 ? 'up' : 'dn'}">${sg(v)}<small>${U(Math.abs(v))} · ${H(v)}</small></span>${isParent() ? `<button type="button" data-del="${e.id}">Borrar</button>` : ''}</div>`;
+      return `<div class="mv" style="--k:${color(k)}"><span class="dot"></span><div><b>${esc(e.name)}</b>${e.qty > 1 ? ` × ${e.qty}` : ''}<small>${isParent() ? `${esc(k.name)} · ` : ''}${d} de ${MONTHS[m - 1]}${e.note ? ` · ${esc(e.note)}` : ''}</small></div><span class="amt ${v >= 0 ? 'up' : 'dn'}">${sg(v)}<small>${U(Math.abs(v))} · ${H(v)}</small></span>${isParent() ? `<button type="button" data-del="${e.id}">Borrar</button>` : ''}</div>`;
     })
     .join('');
 }
@@ -450,27 +604,36 @@ function renderPreview() {
 // ---------- Reglas ----------
 const editingIn = (sel) => document.activeElement?.closest?.(sel);
 
+function renderKidRules() {
+  const rows = (list) => list.map(([a, b, cls = '']) => `<div class="rl"><span>${a}</span><b class="${cls}">${b}</b></div>`).join('');
+  const rule = (type, sign, cls) => rows(cfg.rules.filter((r) => r.type === type).map((r) => [`${esc(r.name)} <span class="mut">${UNITS[r.unit]}</span>`, `${sign}${fmt(r.amount)}`, cls]));
+  $('#kidrulebox').innerHTML = `<div class="rlbox"><h3>Suma</h3>${rule('premio', '+', 'up') || '<p class="mut">Nada por ahora.</p>'}</div>
+    <div class="rlbox"><h3>Resta</h3>${rule('costo', '−', 'dn') || '<p class="mut">Nada por ahora.</p>'}</div>
+    <div class="rlbox"><h3>Aprobar módulos</h3><p class="mut">Con ${cfg.passPct}% o más, sumás todos los meses:</p>${rows(MODULES.map((m) => [m.title, `+${fmt(modulePrize(cfg, m.id))}`, 'up']))}</div>
+    <div class="rlbox"><h3>La mensualidad</h3>${rows([['Base', fmt(cfg.base)], ['Llega el día', cfg.day], ['Una hora de trabajo vale', fmt(hourNow())], ['Dólar de referencia', fmt(cfg.usd)]])}<p class="mut">Cada mes se ajusta por la inflación (IPC), para que alcance para lo mismo aunque suban los precios.</p></div>`;
+}
+
 function renderConfig() {
-  const off = isParent() ? '' : ' disabled';
+  $('#kidrulebox').hidden = isParent();
+  if (!isParent()) return renderKidRules();
   for (const i of $$('[data-cfg]')) {
-    i.disabled = !isParent();
     if (document.activeElement !== i) i.value = cfg[i.dataset.cfg] ?? '';
   }
   if (!editingIn('#rules')) {
     $('#rules').innerHTML = cfg.rules
       .map(
-        (r) => `<tr data-r="${esc(r.id)}"><td><input${off} aria-label="Nombre" data-f="name" maxlength="80" value="${esc(r.name)}"></td>
-      <td><select${off} aria-label="Tipo" data-f="type"><option value="premio"${r.type === 'premio' ? ' selected' : ''}>Premio</option><option value="costo"${r.type === 'costo' ? ' selected' : ''}>Costo</option></select></td>
-      <td><input${off} aria-label="Monto" data-f="amount" type="number" min="0" step="500" value="${r.amount}" style="width:120px"></td>
-      <td><select${off} aria-label="Se cuenta" data-f="unit">${Object.entries(UNITS).map(([k, v]) => `<option value="${k}"${r.unit === k ? ' selected' : ''}>${v}</option>`).join('')}</select></td>
-      <td>${isParent() ? `<button type="button" data-rdel="${esc(r.id)}">Quitar</button>` : ''}</td></tr>`,
+        (r) => `<tr data-r="${esc(r.id)}"><td><input aria-label="Nombre" data-f="name" maxlength="80" value="${esc(r.name)}"></td>
+      <td><select aria-label="Tipo" data-f="type"><option value="premio"${r.type === 'premio' ? ' selected' : ''}>Premio</option><option value="costo"${r.type === 'costo' ? ' selected' : ''}>Costo</option></select></td>
+      <td><input aria-label="Monto" data-f="amount" type="number" min="0" step="500" value="${r.amount}" style="width:120px"></td>
+      <td><select aria-label="Se cuenta" data-f="unit">${Object.entries(UNITS).map(([k, v]) => `<option value="${k}"${r.unit === k ? ' selected' : ''}>${v}</option>`).join('')}</select></td>
+      <td><button type="button" data-rdel="${esc(r.id)}">Quitar</button></td></tr>`,
       )
       .join('');
   }
   if (!editingIn('#modcfg')) {
     $('#modcfg').innerHTML =
-      `<label>Nota para aprobar (%)<input data-cfg="passPct" type="number" min="1" max="100" step="5" value="${cfg.passPct}"${off}></label>` +
-      MODULES.map((m) => `<label>${m.level.split(' · ')[0]}: ${m.title}<input data-mp="${m.id}" type="number" min="0" step="500" value="${modulePrize(cfg, m.id)}"${off}></label>`).join('');
+      `<label>Nota para aprobar (%)<input data-cfg="passPct" type="number" min="1" max="100" step="5" value="${cfg.passPct}"></label>` +
+      MODULES.map((m) => `<label>${m.level.split(' · ')[0]}: ${m.title}<input data-mp="${m.id}" type="number" min="0" step="500" value="${modulePrize(cfg, m.id)}"></label>`).join('');
   }
   const B = bases(cfg);
   if (editingIn('#ipct')) {
@@ -483,7 +646,7 @@ function renderConfig() {
     $('#ipct').innerHTML = B.slice(1)
       .map((x, j) => {
         const m = j + 1;
-        return `<tr><td>${day(m)}</td><td style="text-align:left">${cap(ipcName(m))}</td><td><input${off} data-ipc="${ipcKey(m)}" type="number" step="0.1" min="-10" max="100" inputmode="decimal" placeholder="pendiente" value="${x.ipc ?? ''}" style="width:130px" aria-label="IPC de ${ipcName(m)}"></td><td>${fmt(x.b)}</td><td>${U(x.b)}</td><td>${fmt(hourAt(cfg, m))}</td></tr>`;
+        return `<tr><td>${day(m)}</td><td style="text-align:left">${cap(ipcName(m))}</td><td><input data-ipc="${ipcKey(m)}" type="number" step="0.1" min="-10" max="100" inputmode="decimal" placeholder="pendiente" value="${x.ipc ?? ''}" style="width:130px" aria-label="IPC de ${ipcName(m)}"></td><td>${fmt(x.b)}</td><td>${U(x.b)}</td><td>${fmt(hourAt(cfg, m))}</td></tr>`;
       })
       .join('');
   }
@@ -804,13 +967,26 @@ function renderPeople() {
   renderUserForm();
 }
 
+const familyUrl = () => `${location.origin}/#familia=${S.familyLink}`;
+
+function renderFamilyLink() {
+  if (!isParent()) return;
+  $('#famlink').innerHTML = `<h3>Link de los chicos</h3>${
+    S.familyLink
+      ? `<p>Lo abren en su celular, tocan su nombre y ponen su PIN. Sirve siempre y es el mismo para todos.</p><input id="famurl" readonly aria-label="Link de los chicos" value="${esc(familyUrl())}">
+         <div class="acts"><button type="button" class="pri" data-copy="famurl">Copiar</button>${navigator.share ? '<button type="button" data-share="famurl">Compartir</button>' : ''}<button type="button" id="famnew">Cambiar link</button><button type="button" id="famdel">Desactivar</button></div>
+         <p class="mut small-t">Quien tenga el link ve los nombres de los chicos, pero sin el PIN no entra. Si se filtró, tocá Cambiar link: el anterior deja de servir.</p>`
+      : `<p>Un solo link para todos: cada chico toca su nombre, pone su PIN y listo, sin escribir usuario.</p>${S.kids.length ? '' : '<p class="mut small-t">Agregá primero a los chicos, así aparecen al abrirlo.</p>'}<div class="acts"><button type="button" class="pri" id="famnew">Crear link de los chicos</button></div>`
+  }`;
+}
+
 function renderInvite() {
   if (!S.invite) inviteLink = '';
   const until = S.invite && new Date(S.invite).toLocaleDateString('es-AR', { day: 'numeric', month: 'long' });
   $('#invite').innerHTML = `<h3>Invitar a otro adulto</h3>${
     inviteLink
       ? `<p>Mandale este link. Al abrirlo elige su usuario y su clave.</p><input id="invlink" readonly aria-label="Link de invitación" value="${esc(inviteLink)}">
-         <div class="acts"><button type="button" class="pri" id="invcopy">Copiar</button>${navigator.share ? '<button type="button" id="invshare">Compartir</button>' : ''}<button type="button" id="invdel">Cancelar invitación</button></div>
+         <div class="acts"><button type="button" class="pri" data-copy="invlink">Copiar</button>${navigator.share ? '<button type="button" data-share="invlink">Compartir</button>' : ''}<button type="button" id="invdel">Cancelar invitación</button></div>
          <p class="mut small-t">Sirve una sola vez y hasta el ${until}. Mandáselo solo a esa persona: va a tener los mismos permisos que vos.</p>`
       : S.invite
         ? `<p>Hay una invitación sin usar, que vence el ${until}. Por seguridad, el link no se vuelve a mostrar.</p><div class="acts"><button type="button" class="pri" id="invnew">Crear otra</button><button type="button" id="invdel">Cancelar invitación</button></div>`
@@ -865,8 +1041,26 @@ document.addEventListener('click', async (e) => {
   if (!b) return;
   const d = b.dataset;
   if (b.id === 'retry') return showGate();
+  if (b.id === 'tologin') return showLogin();
+  if (b.id === 'tokids') return showKids();
+  if (d.who) return showPin(gateKids[d.who]);
+  if (b.id === 'stay') {
+    dropHash();
+    return enter();
+  }
+  if (b.id === 'switch') {
+    b.disabled = true;
+    try {
+      await api('POST', 'logout');
+    } catch (err) {
+      b.disabled = false;
+      return toast(err.message, true);
+    }
+    return showGate();
+  }
   if (b.id === 'logout') {
     await api('POST', 'logout').catch(() => {});
+    dropHash();
     return showGate();
   }
   if (d.chip) {
@@ -968,11 +1162,15 @@ document.addEventListener('click', async (e) => {
   if (d.goal) return (d.goal === 'achieved' || sure(b)) && act(() => api('POST', `goals/${d.id}`, { status: d.goal }), d.goal === 'achieved' ? '¡Meta cumplida!' : 'Meta cancelada');
   if (b.id === 'invnew') return act(async () => (inviteLink = `${location.origin}/#invitacion=${(await api('POST', 'invites')).token}`));
   if (b.id === 'invdel') return sure(b) && act(() => api('DELETE', 'invites'), 'Invitación cancelada');
-  if (b.id === 'invcopy') {
-    $('#invlink').select();
-    return navigator.clipboard.writeText(inviteLink).then(() => toast('Link copiado'), () => toast('No se pudo copiar. Copialo a mano.', true));
+  if (b.id === 'famnew') return (!S.familyLink || sure(b)) && act(() => api('POST', 'family/link'), 'Link listo para compartir');
+  if (b.id === 'famdel') return sure(b) && act(() => api('DELETE', 'family/link'), 'Link desactivado');
+  if (d.copy) {
+    const input = $(`#${d.copy}`);
+    input.select();
+    // Los navegadores viejos no tienen portapapeles moderno: queda seleccionado para copiarlo a mano.
+    return Promise.resolve(navigator.clipboard?.writeText(input.value) ?? Promise.reject()).then(() => toast('Link copiado'), () => toast('No se pudo copiar. Mantené apretado el link para copiarlo.', true));
   }
-  if (b.id === 'invshare') return navigator.share({ title: 'Jugando a las finanzas', url: inviteLink }).catch(() => {});
+  if (d.share) return navigator.share({ title: 'Jugando a las finanzas', url: $(`#${d.share}`).value }).catch(() => {});
   if (d.uedit) {
     editing = S.people.find((u) => u.id === d.uedit);
     $('#uname').value = editing.name;
@@ -1049,6 +1247,14 @@ $('#goalf').addEventListener('submit', async (e) => {
   if (await act(() => api('POST', 'goals', { name: $('#gname').value, stars: +$('#gstars').value }), '¡Meta en marcha!')) $('#gname').value = '';
 });
 
+// Para un chico se propone el usuario a partir del nombre: con el link de la familia ni lo va a usar.
+$('#uname').addEventListener('input', () => {
+  const user = $('#uuser');
+  if (editing || (user.value && user.value !== user.dataset.auto)) return;
+  const plain = $('#uname').value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 30);
+  user.value = user.dataset.auto = picked('role') === 'kid' && plain.length > 2 ? plain : '';
+});
+
 $('#userf').addEventListener('submit', async (e) => {
   e.preventDefault();
   const name = $('#uname').value;
@@ -1059,7 +1265,7 @@ $('#userf').addEventListener('submit', async (e) => {
   if (ok) resetUserForm();
 });
 
-window.addEventListener('hashchange', () => inviteToken() && showGate());
+window.addEventListener('hashchange', () => (inviteToken() || familyToken() ? showGate() : openSection()));
 
 const poll = () => S && !document.hidden && refresh();
 setInterval(poll, POLL_MS);
