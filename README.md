@@ -24,8 +24,8 @@ App familiar para que los chicos aprendan a manejar su plata: la mensualidad sub
 
 Las direcciones gratuitas siempre llevan un agregado (`…workers.dev`). Para usar solo el nombre hace falta un dominio propio:
 
-1. En Cloudflare, abrí **Domain Registration → Register Domains** y comprá el dominio.
-2. En el Worker, entrá a **Settings → Domains & Routes → Add → Custom domain** y escribí el dominio. Cloudflare se ocupa del DNS y del certificado.
+1. En Cloudflare, entrá a **Workers & Pages**, elegí el Worker y abrí la pestaña **Domains**.
+2. Comprá ahí el dominio: queda conectado solo. Si ya tenés uno, usá **Add Domain**.
 3. Entrá por la dirección nueva y creá ahí los links: los de la anterior apuntan a la anterior. Cuando todo funcione, en la misma pantalla podés apagar `workers.dev`.
 
 `SETUP_CODE` se usa una sola vez. Después de crear la primera cuenta se puede borrar.
