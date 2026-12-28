@@ -8,7 +8,7 @@
 
 | Opción | A favor | En contra |
 | --- | --- | --- |
-| **Cloudflare Worker + D1 (elegida)** | Página, servidor y base en un solo lugar. La base se crea sola al publicar. Se publica desde GitHub | Hay que mantener el manejo de usuarios propio |
+| **Cloudflare Worker + D1 (elegida)** | Página, servidor y base en un solo lugar. Se publica desde GitHub | Hay que mantener el manejo de usuarios propio |
 | Firebase | Usuarios y tiempo real resueltos | Los chicos necesitarían un correo, real o inventado, y corregir exámenes en el servidor exige el plan pago |
 | Supabase | Postgres y usuarios resueltos | El plan gratis limita los proyectos y los pausa por inactividad |
 
