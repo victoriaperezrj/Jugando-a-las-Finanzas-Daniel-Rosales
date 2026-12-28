@@ -8,6 +8,7 @@ const unhex = (s) => new Uint8Array((s.match(/../g) ?? []).map((h) => parseInt(h
 const encode = (s) => new TextEncoder().encode(s);
 
 export const randomId = () => hex(crypto.getRandomValues(new Uint8Array(12)));
+export const randomToken = () => hex(crypto.getRandomValues(new Uint8Array(32)));
 export const sha256 = async (text) => hex(await crypto.subtle.digest('SHA-256', encode(text)));
 
 async function derive(secret, saltHex) {
@@ -45,7 +46,7 @@ export async function currentUser(request, db, now) {
 }
 
 export async function openSession(db, userId, now) {
-  const token = hex(crypto.getRandomValues(new Uint8Array(32)));
+  const token = randomToken();
   const maxAge = SESSION_DAYS * 86_400;
   await db.batch([
     db.prepare('DELETE FROM sessions WHERE expires_at <= ?').bind(now),

@@ -34,4 +34,6 @@
 
 - Claves y PIN con PBKDF2 y sal propia. Sesión en cookie `HttpOnly`, `Secure`, `SameSite=Strict`; en la base solo queda su hash.
 - Tras 5 errores seguidos el usuario se bloquea 30 segundos, y la espera se duplica hasta 1 hora. Un adulto lo destraba cambiando el PIN.
+- Los adultos entran por invitación: un link de un solo uso que vence a los 7 días. No hay registro abierto, porque la dirección es pública y un adulto ve los datos de todos los chicos.
+- La clave de un adulto pide solo 4 caracteres, porque hoy es un juego familiar y no mueve plata. El bloqueo por intentos cubre lo básico; si la app crece, hay que subir esa exigencia.
 - La primera cuenta exige `SETUP_CODE`, para que nadie se adueñe de una instalación recién publicada.

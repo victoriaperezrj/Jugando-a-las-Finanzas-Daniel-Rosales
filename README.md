@@ -16,7 +16,7 @@ App familiar para que los chicos aprendan a manejar su plata: la mensualidad sub
 1. En Cloudflare, entrá a **Workers & Pages → Create → Import a repository** y elegí este repo. Dejá los valores que propone y apagá **Enable Preview builds**, para que las versiones de prueba no usen los datos reales. La base ya está indicada en `wrangler.jsonc`; para publicar en otra cuenta, creá una base D1 ahí y cambiá su id en ese archivo.
 2. En el Worker creado, abrí **Settings → Variables and Secrets** y agregá un secreto llamado `SETUP_CODE` con un código largo inventado por vos.
 3. Abrí la dirección `…workers.dev` del Worker. La primera vez pide ese código y crea la cuenta del primer adulto.
-4. En **Familia**, agregá a los chicos y al otro adulto.
+4. En **Familia**, creá un link de invitación para el otro adulto, que elige su propio usuario y clave, y agregá a los chicos.
 
 `SETUP_CODE` se usa una sola vez. Después de crear la primera cuenta se puede borrar.
 

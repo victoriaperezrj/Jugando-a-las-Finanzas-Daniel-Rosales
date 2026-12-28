@@ -234,3 +234,7 @@ form label{display:grid;gap:4px;font-size:14px;color:var(--mut)}
 .days input:checked+span{background:var(--co);border-color:var(--co);color:#fff}
 .days input:focus-visible+span{outline:3px solid var(--co);outline-offset:2px}
 @media (max-width:860px){.stars{grid-template-columns:minmax(0,1fr)}}
+
+.invite{border:1px solid var(--line);border-radius:12px;padding:20px;display:grid;gap:10px}
+.invite h3{font-size:20px}
+.invite p{margin:0}
