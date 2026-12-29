@@ -2,6 +2,11 @@ import { YEAR, MONTHS, MODULE_IDS, bases, calc, hourAt, ipcKey, ipcName, moduleP
 import { LESSONS, MODULES } from './lessons.js';
 import { ALL_DAYS, ICONS, MOMENTS, SPECIES, SUGGESTED, isDue, stage } from './stars.js';
 import { petName, petSvg } from './pets.js';
+import { $, $$, esc } from './dom.js';
+import { ICON, TIPS, CONCEPTS, exercise, lessonFor, levelOf, reviewFor, titleOf } from './practice.js';
+import { hideFull, startLesson } from './lesson.js';
+import { celebrate, primeAudio } from './party.js';
+import { songUrls } from './song.js';
 import { cleanCode, codeInLink, linkFor, suggestCode } from './code.js';
 
 const POLL_MS = 30_000;
@@ -9,9 +14,6 @@ const COLORS = ['var(--ca)', 'var(--fe)', 'var(--up)', 'var(--dn)'];
 const INITIALS = ['E', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
 const UNITS = { vez: 'por vez', materia: 'por materia', mes: 'por mes' };
 
-const $ = (s) => document.querySelector(s);
-const $$ = (s) => [...document.querySelectorAll(s)];
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const cap = (s) => s[0].toUpperCase() + s.slice(1);
 
 let S = null; // último estado que mandó el servidor
@@ -132,6 +134,7 @@ const CODE_HINT = 'La que quieras: números, letras o las dos cosas, tan larga c
 let otherCode = ''; // clave de un link que se abrió con la sesión de otra persona
 
 async function showGate() {
+  hideFull();
   S = null;
   fresh = null;
   otherCode = '';
@@ -226,6 +229,8 @@ async function enter(isNew) {
 }
 
 function openApp() {
+  loadUnsent();
+  sendPractice();
   $('#gate').hidden = true;
   $('#gateform').innerHTML = '';
   $('#app').hidden = false;
@@ -288,7 +293,7 @@ function showPlan(species) {
     `<ul class="plan">
        <li><span>⭐</span><p>Hacé tus tareas y sumá estrellas. Con ellas crece tu mascota.</p></li>
        <li><span>💰</span><p>Mirá cuánto te toca el próximo mes y qué lo hizo subir o bajar.</p></li>
-       <li><span>📚</span><p>Aprendé, rendí los exámenes y hacé crecer tu mensualidad.</p></li>
+       <li><span>📚</span><p>Hacé una lección cortita por día y no cortes la racha.</p></li>
      </ul>
      <button type="button" class="pri" id="welcomeend">Empezar a jugar</button>${installTip()}`,
     species,
@@ -373,6 +378,7 @@ function render() {
   renderTick();
   renderSteps();
   renderInbox();
+  renderLearnSum();
   renderKids();
   renderConfig();
   renderPeople();
@@ -391,9 +397,9 @@ function render() {
 // En el celular se ve una sección por vez, con una barra abajo. En pantallas grandes se ve todo junto.
 const TABS = {
   kid: [
+    ['aprender', '📚', 'Aprender'],
     ['tareas', '⭐', 'Hoy'],
     ['plata', '💰', 'Mi plata', 'estado', 'movimientos'],
-    ['aprender', '📚', 'Aprender'],
     ['cronometro', '🎮', 'Jugar', 'simulador'],
     ['reglas', '📋', 'Reglas', 'pie'],
   ],
@@ -717,6 +723,95 @@ function saveConfig() {
 }
 
 // ---------- Aprender ----------
+const petOf = (kid) => S.stars.pets.find((p) => p.kid === kid)?.species;
+const petPic = (kid, size) => petSvg(petOf(kid) ?? 'carpincho', petOf(kid) ? Math.max(1, stage(S.stars.totals.find((t) => t.kid === kid)?.stars ?? 0).i) : 1, size);
+const levelIn = (kid, concept) => levelOf(S.learn[kid].concepts[concept]);
+const withLevel = (kid, level) => CONCEPTS.filter((c) => levelIn(kid, c) === level);
+const LEVEL_TEXT = { kid: { nuevo: '', cuesta: 'Para repasar', camino: 'En camino', firme: 'Ya lo sabés' }, parent: { nuevo: 'Sin empezar', cuesta: 'Le cuesta', camino: 'En camino', firme: 'Lo maneja' } };
+
+/** El próximo paso: temas nuevos del nivel actual, después los que cuestan y al final el examen (null). */
+function nextConcept(kid) {
+  const i = MODULE_IDS.findIndex((id, j) => unlocked(kid, j) && !passedAttempt(kid, id));
+  if (i < 0) return null;
+  const { cards } = MODULES[i];
+  return cards.find((c) => levelIn(kid, c) === 'nuevo') ?? cards.find((c) => levelIn(kid, c) === 'cuesta') ?? null;
+}
+
+function weekDots(kid) {
+  const days = Array.from({ length: 7 }, (_, i) => new Date(Date.parse(S.today) - (6 - i) * 864e5).toISOString().slice(0, 10));
+  const on = new Set(S.learn[kid].week.map((d) => d.date));
+  return `<div class="dots" role="img" aria-label="Practicó ${on.size} de los últimos 7 días">${days.map((d) => `<span class="${on.has(d) ? 'on' : ''}"><i>${on.has(d) ? '✓' : ''}</i>${DAY_NAMES[new Date(d).getUTCDay()]}</span>`).join('')}</div>`;
+}
+const streakText = (n) => (n ? `🔥 ${n} ${n === 1 ? 'día' : 'días'} de racha` : 'Sin racha todavía');
+
+function dailyHtml(k) {
+  const { streak, week } = S.learn[k.id];
+  const today = week.some((d) => d.date === S.today);
+  const next = nextConcept(k.id);
+  const known = CONCEPTS.length - withLevel(k.id, 'nuevo').length;
+  return `<div class="daily"><div class="lsay"><span class="sprite">${petPic(k.id, 96)}</span><p class="bubble">${today ? (streak > 1 ? `¡Ya practicamos hoy! Van ${streak} días seguidos.` : '¡Ya practicamos hoy! Mañana seguimos la racha.') : streak ? `Llevamos ${streak} ${streak === 1 ? 'día' : 'días'}. ¿Hacemos una lección para no cortar la racha?` : 'Una lección son 5 ejercicios. ¿Arrancamos?'}</p></div>
+    <p class="streak">${streakText(streak)}</p>${weekDots(k.id)}
+    <div class="stack">${next ? `<button type="button" class="pri" data-concept="${next}">${known ? 'Seguir' : 'Empezar'}: ${titleOf(next)}</button>` : ''}${known ? `<button type="button"${next ? '' : ' class="pri"'} id="review">Repaso a tu medida</button>` : ''}</div>
+    ${today ? '' : '<p class="mut small-t">La primera lección del día da ⭐⭐ para tu mascota.</p>'}</div>`;
+}
+
+/** Una frase por hijo: qué le cuesta, qué está aprendiendo y qué ya maneja. */
+function learnLine(kid) {
+  const [hard, mid, good] = ['cuesta', 'camino', 'firme'].map((l) => withLevel(kid, l));
+  if (!hard.length && !mid.length && !good.length) return 'Todavía no practicó. Después de su primera lección vas a ver acá qué entendió y qué le cuesta.';
+  const list = (l) => l.slice(0, 3).map((c) => titleOf(c)).join(', ') + (l.length > 3 ? ` y ${l.length - 3} más` : '');
+  return [hard.length && `<b class="dn">Le cuesta:</b> ${list(hard)}.`, mid.length && `<b>En camino:</b> ${list(mid)}.`, good.length && `<b class="up">Ya maneja:</b> ${list(good)}.`].filter(Boolean).join(' ');
+}
+
+function conceptCard(kid, c, open) {
+  const { miss, last } = S.learn[kid].concepts[c];
+  const right = last.reduce((a, b) => a + b, 0);
+  return `<details class="cx lv-${levelIn(kid, c)}"${open ? ' open' : ''}><summary><span aria-hidden="true">${ICON[c]}</span><b>${titleOf(c)}</b><small>${right} de ${last.length} bien</small></summary>
+    ${miss ? `<p><b>En qué se confundió${miss.source === 'examen' ? ' (en el examen)' : ''}:</b> ${esc(miss.q)}</p><p>Respondió <b class="dn">${esc(miss.pick)}</b> y era <b class="up">${esc(miss.right)}</b>.${miss.why ? ` ${esc(miss.why)}` : ''}</p>` : `<p>${LESSONS[c].text}</p>`}
+    <p class="tip"><b>Para charlarlo en casa:</b> ${TIPS[c]}</p></details>`;
+}
+
+function insightHtml(k) {
+  const l = S.learn[k.id];
+  const [hard, mid, good] = ['cuesta', 'camino', 'firme'].map((x) => withLevel(k.id, x));
+  const group = (title, list, open) => (list.length ? `<h4>${title}</h4>${list.map((c, i) => conceptCard(k.id, c, open && !i)).join('')}` : '');
+  const ok = S.attempts.filter((a) => a.kid === k.id && a.status === 'approved');
+  return `<article class="insight" style="--k:${color(k)}"><h3>${esc(k.name)}</h3>
+    ${hard.length + mid.length + good.length ? '' : `<p>${learnLine(k.id)}</p>`}
+    <p class="streak">${streakText(l.streak)}</p>${weekDots(k.id)}
+    ${group('Le cuesta', hard, true)}${group('En camino', mid)}${group('Ya lo maneja', good)}
+    <p class="mut small-t">Niveles aprobados: ${ok.length} de ${MODULES.length}. Suman <b class="up">+${fmt(ok.reduce((a, b) => a + b.prize, 0))}</b> por mes.</p>
+    <form id="songf" autocomplete="off"><label>Canción para festejar cada nivel<input id="songurl" inputmode="url" autocapitalize="none" placeholder="Link de YouTube o Spotify" value="${l.song ? esc(songUrls(l.song).link) : ''}"></label>
+      <div class="acts"><button type="submit" class="small pri">Guardar</button><button type="button" class="small" id="tryparty">Ver el festejo</button></div></form></article>`;
+}
+
+function renderLearnSum() {
+  if (!isParent()) return;
+  $('#learnsum').hidden = !S.kids.length;
+  $('#learnsum').innerHTML = `<h2>Cómo vienen aprendiendo</h2>${S.kids.map((k) => `<div class="rowbox"><span><b>${esc(k.name)}</b> <span class="mut small-t">${streakText(S.learn[k.id].streak)}</span><br>${learnLine(k.id)}</span><button type="button" class="small" data-lkid="${k.id}">Ver detalle</button></div>`).join('')}`;
+}
+
+const TRAIL = [0, 1, 1.3, 0.3, -0.8];
+
+function unitHtml(k, m, i) {
+  const p = passedAttempt(k.id, m.id);
+  const last = attemptsOf(k.id, m.id).at(-1);
+  const st = p ? (p.status === 'approved' ? 'ok' : 'wait') : unlocked(k.id, i) ? 'open' : 'lock';
+  const text = { ok: `Aprobado con ${p?.pct}%`, wait: `${p?.pct}%, falta el OK de un padre`, open: last ? `Último examen: ${last.pct}%` : 'Disponible', lock: 'Podés practicar. El examen se abre al aprobar el nivel anterior' }[st];
+  const open = i === curMod.i;
+  const next = isParent() ? null : nextConcept(k.id);
+  const good = m.cards.filter((c) => levelIn(k.id, c) === 'firme').length;
+  const nodes = m.cards
+    .map((c, j) => {
+      const level = levelIn(k.id, c);
+      const record = S.learn[k.id].concepts[c];
+      const pct = record ? (record.last.reduce((a, b) => a + b, 0) / 5) * 100 : 0;
+      return `<li style="--x:${TRAIL[j]};--p:${pct}%"><button type="button" class="node lv-${level}${c === next ? ' next' : ''}" data-concept="${c}"><span class="disc" aria-hidden="true">${ICON[c]}</span><b>${titleOf(c)}</b><small>${c === next ? 'Te toca esta' : LEVEL_TEXT[S.me.role][level]}</small></button>${c === next ? `<span class="guide" aria-hidden="true">${petPic(k.id, 72)}</span>` : ''}</li>`;
+    })
+    .join('');
+  return `<section class="unit ${st}" id="unit${i}"><button type="button" class="uhd" data-mod="${i}" aria-expanded="${open}"><span class="lv">${m.level}</span><b>${m.title}</b><span class="ubar"><i style="width:${(good / m.cards.length) * 100}%"></i></span><span class="stt">${text}</span><span class="pz">+${fmt(p?.prize ?? modulePrize(cfg, m.id))} por mes</span></button>${open ? `<ol class="trail">${nodes}</ol>${examHtml(k, m)}` : ''}</section>`;
+}
+
 function renderLearn() {
   const kid = picked('lk');
   const k = kidById(kid);
@@ -724,23 +819,86 @@ function renderLearn() {
     const i = MODULE_IDS.findIndex((id, j) => unlocked(kid, j) && !passedAttempt(kid, id));
     curMod = { kid, i: Math.max(0, i) };
   }
-  $('#passtxt').textContent = `${cfg.passPct}%`;
-  $('#prog').innerHTML = S.kids
-    .map((x) => {
-      const ok = S.attempts.filter((a) => a.kid === x.id && a.status === 'approved');
-      return `<div class="pg" style="--k:${color(x)}"><span>${esc(x.name)}</span><i><b style="width:${(ok.length / MODULES.length) * 100}%"></b></i><span>${ok.length} de ${MODULES.length} · <b class="up">+${fmt(ok.reduce((a, b) => a + b.prize, 0))}</b>/mes</span></div>`;
-    })
-    .join('');
-  $('#mods').innerHTML = MODULES.map((m, i) => {
-    const p = passedAttempt(kid, m.id);
-    const last = attemptsOf(kid, m.id).at(-1);
-    const st = p ? (p.status === 'approved' ? 'ok' : 'wait') : unlocked(kid, i) ? 'open' : 'lock';
-    const text = { ok: `✓ Aprobado con ${p?.pct}%`, wait: `${p?.pct}%, falta el OK de un padre`, open: last ? `Último intento: ${last.pct}%` : 'Disponible', lock: '🔒 Aprobá el nivel anterior' }[st];
-    return `<button type="button" data-mod="${i}" class="md ${st}${i === curMod.i ? ' cur' : ''}" aria-pressed="${i === curMod.i}"><span class="lv">${m.level}</span><b>${m.title}</b><span class="pz">+${fmt(p?.prize ?? modulePrize(cfg, m.id))} por mes</span><span class="stt">${text}</span></button>`;
-  }).join('');
-  const m = MODULES[curMod.i];
-  $('#mdetail').innerHTML = `<div class="mhd"><div><span class="mut">${m.level}</span><h3>${m.title}</h3></div></div>
-    <div class="cards">${m.cards.map((id) => LESSONS[id]).map((c) => `<article class="cc"><h4>${c.title}</h4><p>${c.text}</p><p class="ex">${c.example}</p></article>`).join('')}</div>${examHtml(k, m)}`;
+  $('#learntxt').textContent = isParent()
+    ? `Qué entiende y qué le cuesta a cada uno, según sus últimas respuestas. Aprueban un nivel con ${cfg.passPct}% o más, y el premio se suma cuando lo confirmás.`
+    : `Lecciones cortas, a tu ritmo. Al final de cada nivel hay un examen: con ${cfg.passPct}% o más, tu mensualidad sube todos los meses.`;
+  const songText = $('#songurl') === document.activeElement ? $('#songurl').value : null;
+  $('#daily').innerHTML = isParent() ? insightHtml(k) : dailyHtml(k);
+  if (songText !== null) {
+    $('#songurl').value = songText;
+    $('#songurl').focus({ preventScroll: true });
+  }
+  $('#path').innerHTML = `${isParent() ? `<h3>El camino de ${esc(k.name)}</h3><p class="mut small-t">Tocá un tema para probar la lección. Lo que respondas vos no cuenta.</p>` : ''}${MODULES.map((m, i) => unitHtml(k, m, i)).join('')}`;
+}
+
+// ---------- Práctica ----------
+// Las respuestas se guardan en el celular hasta que el servidor las recibe: cortarse internet no borra lo hecho.
+const pendingKey = () => `practica-${S.me.id}`;
+let unsent = [];
+let sending = null;
+
+function keepUnsent() {
+  try {
+    localStorage.setItem(pendingKey(), JSON.stringify(unsent));
+  } catch {}
+}
+
+function loadUnsent() {
+  try {
+    unsent = JSON.parse(localStorage.getItem(pendingKey())) ?? [];
+  } catch {
+    unsent = [];
+  }
+}
+
+async function sendPractice() {
+  if (sending) await sending;
+  if (!unsent.length || !S || isParent()) return null;
+  const batch = unsent.slice(0, 50);
+  const mine = S.me.id;
+  sending = api('POST', 'practice', { answers: batch }).catch((e) => {
+    if (e.status === 401) showGate();
+    return null;
+  });
+  const won = await sending;
+  sending = null;
+  if (won && S?.me.id === mine) {
+    unsent = unsent.filter((a) => !batch.includes(a)); // mientras viajaban pudo haber respuestas nuevas
+    keepUnsent();
+  }
+  return won;
+}
+
+function practice(title, ids, intro) {
+  const kid = isParent() ? picked('lk') : S.me.id;
+  const real = !isParent();
+  startLesson({
+    title,
+    intro,
+    exercises: ids.map(exercise),
+    pet: petPic(kid, 120),
+    onAnswer: (ex, pick) => {
+      if (!real) return;
+      unsent.push({ id: ex.id, pick: String(pick), uid: Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, '0')).join('') });
+      keepUnsent();
+    },
+    onEnd: async () => {
+      if (!real) return ['Prueba de adulto: no se guardó'];
+      const won = await sendPractice();
+      refresh();
+      if (!won) return ['Sin conexión: se guarda apenas vuelva internet'];
+      return [won.stars && `${'⭐'.repeat(won.stars)} para tu mascota`, streakText(won.streak)].filter(Boolean);
+    },
+  });
+}
+
+function party(kid, i, prize) {
+  celebrate({
+    title: `¡Nivel ${i + 1} completo!`,
+    text: `Cuando un adulto lo confirme, sumás <b>+${fmt(prize)} por mes</b>.${i < MODULES.length - 1 ? ` Ya se abrió “${MODULES[i + 1].title}”.` : ' ¡Terminaste todo el camino!'}`,
+    pet: petPic(kid, 104),
+    song: S.learn[kid].song,
+  });
 }
 
 function examHtml(k, m) {
@@ -752,14 +910,14 @@ function examHtml(k, m) {
     return box(
       r.passed
         ? `<div class="res ok" role="status"><b>¡Sacaste ${r.pct}%!</b> Cuando un padre lo confirme, sumás <b>+${fmt(r.prize)} por mes</b>.${curMod.i < 4 ? ' Ya podés pasar al siguiente nivel.' : ' ¡Completaste todos los módulos!'}</div>`
-        : `<div class="res no" role="status"><b>Sacaste ${r.pct}%.</b> Necesitás ${cfg.passPct}% para aprobar. Repasá las lecciones y volvé a probar mañana.</div>`,
+        : `<div class="res no" role="status"><b>Sacaste ${r.pct}%.</b> Necesitás ${cfg.passPct}% para aprobar. Hacé el “Repaso a tu medida”, que arranca por lo que más te cuesta, y volvé a probar mañana.</div>`,
     );
   }
   if (p) return box(`<p>${p.status === 'approved' ? `Aprobado con ${p.pct}%. Suma <b class="up">+${fmt(p.prize)} por mes</b> desde la transferencia del ${startIndex(p.date) < 12 ? day(startIndex(p.date)) : dayAfter(11)}.` : `Aprobado con ${p.pct}%. Falta que un padre confirme el premio.`}</p>`);
-  if (!unlocked(k.id, curMod.i)) return `<div class="lockmsg">🔒 Este examen se habilita al aprobar el ${MODULES[curMod.i - 1].level.split(' · ')[0]}. Las lecciones ya se pueden leer.</div>`;
+  if (!unlocked(k.id, curMod.i)) return `<div class="lockmsg">🔒 Este examen se habilita al aprobar el ${MODULES[curMod.i - 1].level.split(' · ')[0]}. Los temas ya se pueden practicar.</div>`;
   if (today) return box(`<p>${today.status === 'rejected' ? 'Tus padres pidieron que lo rindas de nuevo.' : `Hoy sacaste ${today.pct}%.`} Repasá las lecciones y volvé a probar mañana.</p>`);
   if (isParent()) return box(`<p>${esc(k.name)} lo rinde entrando con su clave.</p>`);
-  if (exam?.module !== m.id) return box(`<p>Son ${m.cards.length} preguntas y para aprobar necesitás ${cfg.passPct}%. Tenés <b>un intento por día</b>, así que leé bien las lecciones antes de empezar.</p><button type="button" class="pri" id="exstart">Empezar examen</button>`);
+  if (exam?.module !== m.id) return box(`<p>Son ${m.cards.length} preguntas y para aprobar necesitás ${cfg.passPct}%. Tenés <b>un intento por día</b>, así que practicá los cinco temas antes de empezar.</p><button type="button" class="pri" id="exstart">Empezar examen</button>`);
   const done = exam.answers.filter((a) => a !== null).length;
   return box(`${exam.questions
     .map((q, i) => `<div class="qq" role="group" aria-label="Pregunta ${i + 1}"><div class="q">${i + 1}. ${esc(q.q)}</div><div class="opts">${q.options.map((o, j) => `<button type="button" data-ex="${i}:${j}" aria-pressed="${exam.answers[i] === j}" class="${exam.answers[i] === j ? 'sel' : ''}">${esc(o)}</button>`).join('')}</div></div>`)
@@ -793,6 +951,7 @@ async function sendExam() {
   await refresh();
   renderLearn();
   $('#exam')?.scrollIntoView({ block: 'center' });
+  if (examResult?.passed) party(S.me.id, MODULE_IDS.indexOf(module), examResult.prize);
 }
 
 // ---------- Tareas y estrellas ----------
@@ -1129,10 +1288,25 @@ document.addEventListener('click', async (e) => {
     curMod = { kid: picked('lk'), i: +d.mod };
     examResult = null;
     renderLearn();
-    return $('#mdetail').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    return $(`#unit${d.mod}`).scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+  if (d.concept) return practice(titleOf(d.concept), lessonFor(d.concept), LESSONS[d.concept]);
+  if (b.id === 'review') return practice('Repaso a tu medida', reviewFor(S.learn[S.me.id].concepts), null);
+  if (d.lkid) {
+    $(`input[name=lk][value="${d.lkid}"]`).checked = true;
+    renderLearn();
+    if (location.hash === '#aprender') return openSection();
+    return (location.hash = 'aprender');
+  }
+  if (b.id === 'tryparty') {
+    primeAudio();
+    return party(picked('lk'), curMod.i, modulePrize(cfg, MODULE_IDS[curMod.i]));
   }
   if (b.id === 'exstart') return startExam();
-  if (b.id === 'exsend') return sendExam();
+  if (b.id === 'exsend') {
+    primeAudio();
+    return sendExam();
+  }
   if (d.ex) {
     const [i, j] = d.ex.split(':').map(Number);
     exam.answers[i] = j;
@@ -1282,6 +1456,13 @@ $('#taskf').addEventListener('submit', async (e) => {
   if (ok) fillTaskForm(null);
 });
 
+$('#daily').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const url = $('#songurl').value.trim();
+  document.activeElement.blur();
+  act(() => api('PUT', `songs/${picked('lk')}`, { url }), url ? 'Canción guardada' : 'Canción quitada');
+});
+
 $('#goalf').addEventListener('submit', async (e) => {
   e.preventDefault();
   if (await act(() => api('POST', 'goals', { name: $('#gname').value, stars: +$('#gstars').value }), '¡Meta en marcha!')) $('#gname').value = '';
@@ -1303,7 +1484,11 @@ $('#userf').addEventListener('submit', async (e) => {
 
 window.addEventListener('hashchange', () => (linkCode() ? showGate() : openSection()));
 
-const poll = () => S && !document.hidden && refresh();
+const poll = () => {
+  if (!S || document.hidden) return;
+  sendPractice();
+  refresh();
+};
 setInterval(poll, POLL_MS);
 document.addEventListener('visibilitychange', poll);
 

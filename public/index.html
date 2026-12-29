@@ -38,6 +38,7 @@
 <div class="wrap" id="plata">
   <div id="steps" class="inbox padres" hidden></div>
   <div id="inbox" class="inbox padres" hidden></div>
+  <div id="learnsum" class="inbox padres" hidden></div>
   <div class="kids" id="kids"></div>
 </div>
 
@@ -126,14 +127,15 @@
   <div class="wrap">
     <div class="lhd">
       <div>
-        <h2>Aprendé finanzas</h2>
-        <p class="mut">Cinco módulos, de lo más fácil a lo más difícil. Leé las lecciones y rendí el examen, una vez por día. Si sacás <b id="passtxt"></b> o más y un padre lo confirma, el premio se suma a tu mensualidad todos los meses.</p>
+        <h2>Aprendé jugando</h2>
+        <p class="mut" id="learntxt"></p>
         <div class="seg" data-kids="lk" style="max-width:420px;margin-top:14px" role="radiogroup" aria-label="Quién está aprendiendo"></div>
       </div>
-      <div class="prog" id="prog"></div>
     </div>
-    <div class="mods" id="mods"></div>
-    <div id="mdetail"></div>
+    <div class="learn">
+      <div id="daily"></div>
+      <div id="path"></div>
+    </div>
   </div>
 </section>
 
@@ -248,6 +250,7 @@
 <nav class="tabs" id="tabs" aria-label="Secciones"></nav>
 </div>
 
+<div id="lesson" role="dialog" aria-modal="true" hidden></div>
 <div id="toast" role="status" hidden></div>
 </body>
 </html>

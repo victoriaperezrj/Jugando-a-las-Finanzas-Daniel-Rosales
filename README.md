@@ -6,7 +6,9 @@ App familiar para que los chicos aprendan a manejar su plata: la mensualidad sub
 
 - **Mensualidad**: base ajustada por IPC, más premios y menos costos del mes anterior. Si el mes queda en rojo, la deuda pasa al siguiente.
 - **Transferencias**: un adulto marca cada una como hecha. Ese monto queda fijo y cualquier cambio posterior se compensa en la siguiente.
-- **Aprendé finanzas**: 5 módulos con 25 lecciones y un examen por módulo. Hay un intento por día, corrige el servidor y el premio se suma cuando un adulto lo confirma.
+- **Aprendé jugando**: un camino de 5 niveles y 25 temas. Cada lección son hasta 5 ejercicios con respuesta y explicación al instante, y lo que sale mal vuelve al final. Hay racha de días y un repaso que arranca por lo que más le cuesta a cada chico. La primera lección del día da estrellas para la mascota.
+- **Examen por nivel**: un intento por día. Corrige el servidor y el premio se suma cuando un adulto lo confirma. Al aprobar hay festejo con música, y cada chico puede tener su canción de YouTube o Spotify.
+- **Cómo vienen aprendiendo**: los adultos ven qué le cuesta a cada hijo, qué está aprendiendo y qué ya maneja, en qué pregunta se confundió y una idea para charlarlo en casa.
 - **Cronómetro y simulador**: cuánto trabajo cuesta cada peso y qué le hace la inflación al ahorro.
 - **Tareas y estrellas**: los adultos arman la lista de tareas. Cada una da estrellas que hacen crecer a la mascota del chico y acercan una meta de toda la familia. No se cambian por plata.
 - **Entrar solo con una clave**: no hay usuario. Un adulto da de alta a cada persona desde **Familia** y le pone la clave que quiera, con números o letras y sin largo máximo, en el momento o más tarde. La persona la escribe una vez, o abre el link que ya la trae, y su celular la recuerda. Cada adulto puede cambiar la suya cuando quiera. Cada chico ve solo lo suyo.
@@ -56,7 +58,11 @@ npm test
 | Archivo | Contenido |
 | --- | --- |
 | `public/calc.js` | Cálculo de la mensualidad, compartido por el navegador y el servidor |
-| `public/lessons.js` | Lecciones |
+| `public/lessons.js` | Explicación de cada tema |
+| `public/practice.js` | Ejercicios, niveles de cada tema, repaso y consejos para los adultos |
+| `public/lesson.js` | Lección a pantalla completa |
+| `public/party.js` | Festejo de nivel y ritmo de cuarteto generado por código |
+| `public/song.js` | Lectura de links de YouTube y Spotify |
 | `public/stars.js` | Etapas de la mascota, días de cada tarea y lista sugerida |
 | `public/pets.js` | Dibujos de las mascotas |
 | `public/app.js` | Interfaz |

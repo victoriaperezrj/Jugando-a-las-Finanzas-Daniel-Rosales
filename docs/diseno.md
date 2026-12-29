@@ -22,6 +22,15 @@
 | Un movimiento atrasado se perdía o cambiaba el pasado | La transferencia hecha queda fija y la diferencia pasa a la próxima | Lo que muestra la app tiene que coincidir con lo transferido |
 | Nombres en el código | Se cargan desde la app | El repo es público |
 
+## Práctica y seguimiento
+
+- **La práctica y el examen no se mezclan.** Las lecciones muestran la respuesta en el momento, porque así se aprende. Por eso no dan plata y sus preguntas no son las del examen.
+- **El nivel de un tema sale de las últimas cinco respuestas**, no de todas. Si un chico aprendió algo que antes no le salía, se nota enseguida.
+- **Los adultos ven el error, no solo el porcentaje.** “Respondió esto y era esto otro” sirve para ayudar; un 60% no. Al chico se le muestra qué tema repasar, sin la pregunta ni la respuesta del examen.
+- **Se adapta sin IA.** El repaso se arma con las respuestas de cada chico. No tiene costo, no manda datos de menores a otro servicio y siempre explica lo mismo de la misma forma. Un tutor que converse sería un paso aparte.
+- **Las respuestas esperan en el celular** hasta que el servidor confirma que las recibió. Quedarse sin internet no borra una lección.
+- **La canción no se guarda en la app.** Una grabación tiene dueño y este repositorio es público, así que se guarda solo el link y suena en el reproductor oficial, cuando el chico toca el botón. El ritmo que arranca solo es propio.
+
 ## Tareas y estrellas
 
 - **Las estrellas no se convierten en plata.** Pagar cada tarea de la casa convierte la ayuda en una negociación. La plata sigue dependiendo de las reglas de la mensualidad, y las estrellas dan una mascota que crece y una salida en familia.
