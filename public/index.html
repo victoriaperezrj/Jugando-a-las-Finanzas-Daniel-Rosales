@@ -6,19 +6,19 @@
 <meta name="robots" content="noindex, nofollow">
 <title>Jugando a las finanzas</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231240e0'/%3E%3Cpath d='M7 23v-5h4v5zm7 0V13h4v10zm7 0V8h4v15z' fill='%23ffe600'/%3E%3C/svg%3E">
-<meta name="theme-color" content="#1240e0">
+<meta name="theme-color" content="#0a2a9e">
 <meta name="apple-mobile-web-app-title" content="Finanzas">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&display=swap">
 <link rel="stylesheet" href="styles.css">
 <script type="module" src="app.js"></script>
 </head>
 <body>
 
-<div id="gate"><form id="gateform"><h1>Jugando a las finanzas</h1><p class="mut" role="status">Cargando…</p></form></div>
+<div id="gate"><h1 id="gatetitle">Jugando a las finanzas</h1><div class="band" id="band" aria-hidden="true"></div><form id="gateform"><p role="status">Cargando…</p></form></div>
 
 <div id="app" hidden>
 <header>
@@ -36,6 +36,7 @@
 
 <main>
 <div class="wrap" id="plata">
+  <div id="steps" class="inbox padres" hidden></div>
   <div id="inbox" class="inbox padres" hidden></div>
   <div class="kids" id="kids"></div>
 </div>
@@ -190,7 +191,7 @@
 <section id="familia" class="padres">
   <div class="wrap">
     <h2>Familia</h2>
-    <p class="mut">Cada persona entra solo con su número, y su celular la recuerda. Si alguien se lo olvida o pierde el celular, tocá Cambiar y ponele otro: el anterior deja de servir.</p>
+    <p class="mut">Cada persona entra solo con su clave, y su celular la recuerda. Si alguien la olvida o pierde el celular, ponele otra desde acá: la anterior deja de servir.</p>
     <div class="fam">
       <div class="stack">
         <div class="invite" id="fresh" role="status" hidden></div>
@@ -203,8 +204,8 @@
           <label><input type="radio" name="role" value="parent"><span>Adulto</span></label>
         </div>
         <label>Nombre<input id="uname" maxlength="40" required></label>
-        <label><span id="ucodel"></span><input id="ucode" class="pin" inputmode="numeric" maxlength="12" autocomplete="off" aria-describedby="ucodeh"></label>
-        <p class="mut small-t" id="ucodeh"></p>
+        <label><span id="ucodel"></span><input id="ucode" class="pin" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="off" aria-describedby="ucodeh"></label>
+        <div class="hintrow"><p class="mut small-t" id="ucodeh"></p><button type="button" class="small" id="suggestcode">Sugerir una</button></div>
         <label class="check" id="uadultl"><input type="checkbox" id="uadult" required><span id="uadultt"></span></label>
         <div class="acts" style="display:flex;gap:10px"><button class="pri" type="submit" id="usersave">Agregar</button><button type="button" id="usercancel" hidden>Cancelar</button></div>
       </form>

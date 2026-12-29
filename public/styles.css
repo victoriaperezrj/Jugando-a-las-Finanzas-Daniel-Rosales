@@ -1,5 +1,5 @@
 /* Sin light-dark(): los celulares con navegador de antes de 2024 no lo entienden y se quedaban sin colores. */
-:root{color-scheme:light dark;--bg:#fff;--ink:#0b0b0f;--mut:#5a5f70;--zone:#eef2ff;--line:#d5dbef;--co:#1240e0;--ca:#7b2ff2;--fe:#e06a00;--up:#0a7d43;--dn:#c8102e}
+:root{color-scheme:light dark;--azul:#0a2a9e;--oro:#ffcb05;--bg:#fff;--ink:#0b0b0f;--mut:#5a5f70;--zone:#eef2ff;--line:#d5dbef;--co:#1240e0;--ca:#7b2ff2;--fe:#e06a00;--up:#0a7d43;--dn:#c8102e}
 @media (prefers-color-scheme:dark){:root{--bg:#0a0d18;--ink:#eef0f7;--mut:#9aa0b4;--zone:#141a2e;--line:#262d47;--ca:#a77bff;--fe:#ffa040;--up:#3ccf86;--dn:#ff5a6e}}
 html{-webkit-text-size-adjust:100%;text-size-adjust:100%;-webkit-tap-highlight-color:transparent}
 button,a,label,summary{touch-action:manipulation}
@@ -22,7 +22,7 @@ th:first-child,td:first-child{text-align:left}
 th{font-size:14px;color:var(--mut);font-weight:500}
 [hidden]{display:none!important}
 .kid-mode .padres{display:none!important}
-.pin{font:600 26px "Space Grotesk",sans-serif!important;letter-spacing:.2em;text-align:center;min-height:60px}
+.pin{font:600 20px "Space Grotesk",sans-serif!important;letter-spacing:.04em;min-height:56px}
 .usd{font-size:.82em;color:var(--mut);font-weight:500;white-space:nowrap}
 .pips{display:flex;flex-wrap:wrap;gap:4px;margin-top:8px}
 .pips i{width:16px;height:16px;border-radius:4px;background:var(--line)}
@@ -31,11 +31,12 @@ th{font-size:14px;color:var(--mut);font-weight:500}
 .mode{display:inline-block;margin-top:6px;padding:4px 10px;border-radius:999px;background:#ffffff22;color:#fff;font-size:14px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 
-header{background:var(--co);color:#fff}
-.tick{display:flex;gap:28px;overflow-x:auto;padding:10px 20px;font:500 14px/1.3 "Space Grotesk",sans-serif;background:#0a2a9e;white-space:nowrap}
+header{background:var(--azul);color:#fff;border-bottom:8px solid var(--oro)}
+.tick{display:flex;gap:28px;overflow-x:auto;padding:10px 20px;font:500 14px/1.3 "Space Grotesk",sans-serif;background:#071f78;white-space:nowrap}
 .tick b{font-weight:700}
 .hd{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:end;gap:16px;padding:28px 20px 30px;max-width:1240px;margin:0 auto}
-.hd h1{font-size:clamp(32px,5vw,52px)}
+.hd h1{font-size:clamp(34px,5vw,56px)}
+.hd h1,#gatetitle{font-family:"Lilita One","Space Grotesk",sans-serif;font-weight:400;letter-spacing:.01em}
 .hd p{margin:8px 0 0;color:#cdd8ff;max-width:60ch}
 .sync{font-size:14px;color:#cdd8ff}
 
@@ -120,12 +121,12 @@ form label{display:grid;gap:4px;font-size:14px;color:var(--mut)}
 .earn{font:600 28px "Space Grotesk",sans-serif;margin-top:10px}
 .earn .usd{color:#cdd8ff}
 .track{height:18px;background:#ffffff33;border-radius:9px;overflow:hidden;margin-top:16px}
-.track b{display:block;height:100%;background:#ffe600;width:0}
+.track b{display:block;height:100%;background:var(--oro);width:0}
 .ctl{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
 .ctl button{background:#ffffff1f;color:#fff;border-color:#ffffff66}
-.ctl button.on,.ctl button.go{background:#ffe600;color:#0b0b0f;border-color:#ffe600}
+.ctl button.on,.ctl button.go{background:var(--oro);color:#0b0b0f;border-color:var(--oro)}
 #cronometro .seg span{background:transparent;color:#fff;border-color:#ffffff66}
-#cronometro .seg input:checked+span{border-color:#ffe600;color:#ffe600}
+#cronometro .seg input:checked+span{border-color:var(--oro);color:var(--oro)}
 .cbox{background:#ffffff14;border-radius:12px;padding:20px}
 
 .sim{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:28px;align-items:start;margin-top:18px}
@@ -159,15 +160,45 @@ form label{display:grid;gap:4px;font-size:14px;color:var(--mut)}
 .cfg{display:flex;flex-wrap:wrap;gap:16px;margin:14px 0 20px}
 .cfg label{display:grid;gap:4px;font-size:14px;color:var(--mut);width:200px}
 
-/* Entrada y configuración inicial */
-#gate{min-height:100vh;min-height:100dvh;display:grid;place-items:center;padding:20px;background:var(--co)}
-#gate form{background:var(--bg);width:100%;max-width:420px;padding:28px;border-radius:14px}
-#gate h1{font-size:32px}
+/* Entrada: la camiseta. Azul de punta a punta y una franja dorada donde se paran las mascotas. */
+#gate{--ink:#fff;--mut:#cfdaff;--line:#ffffff59;--bg:#fff;--zone:transparent;color-scheme:light;background:var(--azul);color:#fff;min-height:100vh;min-height:100dvh;display:grid;grid-template-rows:minmax(max-content,26vh) auto 1fr;padding:env(safe-area-inset-top) 0 calc(24px + env(safe-area-inset-bottom))}
+#gatetitle{align-self:end;width:100%;max-width:480px;margin:0 auto;padding:36px 24px 20px;font-size:clamp(40px,12.5vw,60px);line-height:.98;overflow-wrap:anywhere;text-wrap:balance}
+.band{background:var(--oro);height:104px;display:flex;justify-content:center;align-items:flex-end;gap:14px;overflow:hidden}
+.band span{flex:none;animation:arrive .45s ease-out backwards;animation-delay:calc(var(--i)*55ms)}
+.band svg{display:block;shape-rendering:crispEdges}
+@keyframes arrive{0%{transform:translateY(110%)}70%{transform:translateY(-10px)}}
+#gateform{align-self:start;width:100%;max-width:480px;margin:0 auto;padding:24px;background:none;border:0;border-radius:0;display:grid;gap:14px}
 #gate p{margin:0}
+#gate label{color:#fff;font-size:16px;font-weight:500;gap:8px}
+#gate input{color:#0a1a55;border-color:transparent}
+#gate button{min-height:54px;color:#fff;border:2px solid #ffffff80;background:transparent;font-size:17px}
+#gate button.pri{background:var(--oro);border-color:var(--oro);color:#0a1a55}
+#gate :focus-visible{outline-color:#fff;outline-offset:3px}
+#gerr{background:#fff;color:#a50d25;padding:12px 14px;border-radius:8px;font-weight:500}
+#gerr:empty{display:none}
+#gate .species{grid-template-columns:repeat(4,1fr)}
+#gate .species button{background:#fff;border-color:#fff;color:#0a1a55;padding:12px 4px 10px;font-size:14px}
+#gate .species svg{width:min(64px,100%);height:auto}
+.plan{list-style:none;margin:0;padding:0;display:grid;gap:14px}
+.plan li{display:grid;grid-template-columns:40px 1fr;gap:12px;align-items:center;font-size:17px;line-height:1.4}
+.plan span{font-size:28px;line-height:1}
+@media (max-width:360px){#gate .species{grid-template-columns:repeat(3,1fr)}}
+@media (max-height:480px){.band{height:76px}.band svg{width:52px;height:52px}#gatetitle{padding-top:20px;font-size:36px}}
+
+/* Primeros pasos */
+.todo{list-style:none;margin:0;padding:0;display:grid}
+.todo li{display:flex;gap:12px;align-items:center;padding:10px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
+.todo li:first-child{border-top:0}
+.todo li>span{flex:1}
+.todo i{flex:none;width:26px;height:26px;border-radius:50%;border:2px solid var(--mut);display:grid;place-items:center;font-style:normal;font-size:15px}
+.todo .ok{color:var(--mut)}.todo .ok i{background:var(--up);border-color:var(--up);color:var(--bg)}
+.btn{flex:none;display:inline-grid;place-items:center;min-height:44px;padding:8px 14px;border-radius:8px;background:var(--co);color:#fff;text-decoration:none;font-weight:600}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.group{font-size:18px;margin-top:14px}
 
 /* Agregados de esta versión */
 .top{display:flex;flex-direction:column;align-items:flex-end;gap:8px}
-.top button{background:#ffe600;color:#0b0b0f;border-color:#ffe600}
+.top button{background:transparent;color:#fff;border-color:#ffffff80}
 .inbox{margin-top:28px;border:2px solid var(--co);border-radius:12px;padding:20px;display:grid;gap:10px}
 .inbox h2{margin:0}
 .rowbox{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg)}
@@ -242,8 +273,10 @@ form label{display:grid;gap:4px;font-size:14px;color:var(--mut)}
 .invite h3{font-size:20px}
 .invite p{margin:0}
 
-/* Número personal */
-.code{font-size:26px;letter-spacing:.08em}
+/* Clave personal */
+.code{font-size:22px;letter-spacing:.04em;overflow-wrap:anywhere}
+.hintrow{display:flex;gap:12px;align-items:center;justify-content:space-between}
+.hintrow p{margin:0}.hintrow button{flex:none;background:var(--bg)}
 form .check:not([hidden]){display:flex;gap:10px;align-items:center;min-height:44px}
 .check input{width:22px;height:22px;min-height:0;flex:none;margin:0}
 
@@ -274,7 +307,8 @@ form .check:not([hidden]){display:flex;gap:10px;align-items:center;min-height:44
   section.on~section.on{border-top:1px solid var(--line)}
   header{padding-top:env(safe-area-inset-top);position:sticky;top:0;z-index:20}
   .hd{padding:10px 16px;flex-wrap:nowrap;align-items:center;gap:10px}
-  .hd h1{font-size:19px}
+  .hd h1{font-size:21px}
+  header{border-bottom-width:5px}
   .hd>div:first-child{flex:1 1 40%;min-width:min-content}
   .top{flex-direction:row;align-items:center;flex:0 1 auto;min-width:0}
   .top .mode{margin:0;min-width:0;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

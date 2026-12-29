@@ -1,5 +1,5 @@
 const TABLES = [
-  // code_hash NULL = todavía no tiene número (cuentas de la versión con usuario y clave).
+  // code_hash NULL = todavía no tiene clave.
   `CREATE TABLE IF NOT EXISTS people (
     id TEXT PRIMARY KEY,
     role TEXT NOT NULL CHECK (role IN ('parent', 'kid')),
@@ -94,7 +94,7 @@ const ready = new WeakSet();
 export async function ensureSchema(db) {
   if (ready.has(db)) return;
   await db.batch(TABLES.map((sql) => db.prepare(sql)));
-  // La tabla `users` es de la versión con usuario y clave: se copian sus cuentas y queda sin uso.
+  // La tabla `users` es de la versión con usuario y contraseña: se copian sus cuentas y queda sin uso.
   if (await db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'users'").first()) {
     await db.prepare('INSERT INTO people (id, role, name, created_at) SELECT id, role, name, created_at FROM users WHERE id NOT IN (SELECT id FROM people) ORDER BY rowid').run();
   }

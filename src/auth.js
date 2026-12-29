@@ -5,8 +5,8 @@ const DAY = 86_400_000;
 const SESSION_DAYS = 180; // desde el último uso
 const ITERATIONS = 100_000; // máximo que admite el runtime de Workers
 const FREE_ATTEMPTS = 10; // por conexión
-const DAILY_ATTEMPTS = 200; // entre todas: un número corto no aguanta que lo prueben desde miles de conexiones a la vez
-// La misma para todos, a propósito: el número es lo único que se escribe, así que tiene que alcanzar para encontrar a la persona.
+const DAILY_ATTEMPTS = 200; // entre todas: una clave corta no aguanta que la prueben desde miles de conexiones a la vez
+// La misma para todos, a propósito: la clave es lo único que se escribe, así que tiene que alcanzar para encontrar a la persona.
 const SALT = 'jugando-a-las-finanzas/codigo';
 
 const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
@@ -42,7 +42,7 @@ export async function currentUser(request, db, now) {
   if (!token) return {};
   const hash = await sha256(token);
   const row = await db
-    .prepare('SELECT p.id, p.role, p.name, s.expires_at FROM sessions s JOIN people p ON p.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ?')
+    .prepare('SELECT p.id, p.role, p.name, p.id = (SELECT owner_id FROM install) AS admin, s.expires_at FROM sessions s JOIN people p ON p.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ?')
     .bind(hash, now)
     .first();
   if (!row) return {};
@@ -50,7 +50,7 @@ export async function currentUser(request, db, now) {
   return { me, session: { token, hash, expires } };
 }
 
-/** Mientras se use la app no vuelve a pedir el número: una vez por día corre el vencimiento. Devuelve la cookie nueva o null. */
+/** Mientras se use la app no vuelve a pedir la clave: una vez por día corre el vencimiento. Devuelve la cookie nueva o null. */
 export async function renewSession(db, session, now) {
   const until = now + SESSION_DAYS * DAY;
   if (session.expires > until - DAY) return null;
@@ -84,9 +84,9 @@ function connection(request) {
   return sha256(groups.slice(0, 4).map((g) => parseInt(g, 16)).join(':'));
 }
 
-/** Devuelve { person } si el número es de alguien, o { error, status, retryInSeconds? }. */
+/** Devuelve { person } si la clave es de alguien, o { error, status, retryInSeconds? }. */
 export async function findByCode(request, db, typed, now) {
-  const wrong = { status: 401, error: 'Ese número no es correcto. Si no te lo acordás, pedile a un adulto que te ponga uno nuevo.' };
+  const wrong = { status: 401, error: 'Esa clave no es correcta. Si no te la acordás, pedile a un adulto que te ponga una nueva.' };
   const code = typeof typed === 'string' ? cleanCode(typed) : '';
   if (!isCode(code)) return wrong;
   const who = await connection(request);
@@ -111,7 +111,7 @@ export async function findByCode(request, db, typed, now) {
   }
   const person = await db.prepare('SELECT id, name FROM people WHERE code_hash = ?').bind(await hashCode(code)).first();
   if (!person) return wrong;
-  // Se descuenta solo este intento: si entrar borrara la cuenta, con un número propio se podrían probar los demás sin límite.
+  // Se descuenta solo este intento: si entrar borrara la cuenta, con una clave propia se podrían probar los demás sin límite.
   await db.prepare('UPDATE tries SET failed = failed - 1, locked_until = 0 WHERE who = ?').bind(who).run();
   return { person };
 }

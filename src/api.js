@@ -85,7 +85,7 @@ async function starsState(db, kidIds, today) {
 async function state(db, me, now) {
   await trackVisit(db, me.id, now);
   const parent = me.role === 'parent';
-  const people = await all(db.prepare('SELECT id, role, name, code_hash IS NOT NULL AS code FROM people ORDER BY rowid'));
+  const people = await all(db.prepare('SELECT id, role, name, code_hash IS NOT NULL AS code, id = (SELECT owner_id FROM install) AS admin FROM people ORDER BY rowid'));
   const kids = people.filter((u) => u.role === 'kid' && (parent || u.id === me.id));
   const data = await Promise.all(kids.map((k) => kidData(db, k.id)));
   return {
@@ -105,18 +105,18 @@ async function state(db, me, now) {
   };
 }
 
-/** El número lo elige quien da de alta. En la base queda solo su hash. */
+/** La clave la elige quien da de alta, o queda para después: sin clave no se puede entrar. En la base se guarda solo su hash. */
 async function newPerson(db, role, body, now) {
   check.adult(body.adult);
   const id = randomId();
   const insert = db
     .prepare('INSERT INTO people (id, role, name, code_hash, created_at) VALUES (?, ?, ?, ?, ?)')
-    .bind(id, role, check.text(body.name, 'Nombre', 40), await hashCode(check.code(body.code)), now);
+    .bind(id, role, check.text(body.name, 'Nombre', 40), body.code ? await hashCode(check.code(body.code)) : null, now);
   return { id, insert };
 }
 
 const isDuplicate = (e) => /UNIQUE|PRIMARY KEY/i.test(String(e?.message));
-const codeTaken = () => fail(409, 'Ese número ya lo usa otra persona. Elegí otro.');
+const codeTaken = () => fail(409, 'Esa clave ya la usa otra persona. Elegí otra.');
 
 const publicRoutes = {
   'GET /api/session': async ({ db, env, me }) => {
@@ -126,25 +126,26 @@ const publicRoutes = {
   },
 
   'POST /api/setup': async ({ db, env, body, now }) => {
-    if (await db.prepare('SELECT 1 FROM install').first()) return fail(409, 'La app ya está configurada. Entrá con tu número.');
+    if (await db.prepare('SELECT 1 FROM install').first()) return fail(409, 'La app ya está configurada. Entrá con tu clave.');
     if (!env.SETUP_CODE) return fail(503, 'Falta cargar SETUP_CODE en Cloudflare.');
     if (typeof body.setup !== 'string' || !sameText(await sha256(body.setup), await sha256(env.SETUP_CODE))) return fail(403, 'El código de instalación no es correcto.');
+    check.code(body.code);
     const { id, insert } = await newPerson(db, 'parent', body, now);
     try {
       await db.batch([db.prepare('INSERT INTO install (id, owner_id) VALUES (1, ?)').bind(id), insert]);
     } catch (e) {
-      if (isDuplicate(e)) return fail(409, 'La app ya está configurada. Entrá con tu número.');
+      if (isDuplicate(e)) return fail(409, 'La app ya está configurada. Entrá con tu clave.');
       throw e;
     }
     return json({ ok: true }, 200, { 'set-cookie': await openSession(db, id, now) });
   },
 
-  // Con una sesión de otra persona abierta avisa de quién es el número en vez de cambiar: el adulto que prueba un link no pierde su cuenta.
+  // Con una sesión de otra persona abierta avisa de quién es la clave en vez de cambiar: el adulto que prueba un link no pierde su cuenta.
   'POST /api/login': async ({ request, db, me, body, now }) => {
     const { person, status, error, ...more } = await findByCode(request, db, body.code, now);
     if (!person) return fail(status, error, more);
     if (me?.id === person.id) return json({ ok: true });
-    if (me && body.switch !== true) return fail(409, `Ese número es de ${person.name}.`, { name: person.name });
+    if (me && body.switch !== true) return fail(409, `Esa clave es de ${person.name}.`, { name: person.name });
     if (me) await closeSession(request, db);
     return json({ ok: true }, 200, { 'set-cookie': await openSession(db, person.id, now) });
   },
@@ -348,9 +349,12 @@ const parentRoutes = {
     return json({ id }, 201);
   },
 
-  // Cambia el nombre y, si viene, el número: el anterior deja de servir y se cierran las sesiones de esa persona, salvo la que hace el cambio.
-  'PUT /api/users/:id': async ({ db, session, id, body }) => {
-    if (!(await db.prepare('SELECT 1 FROM people WHERE id = ?').bind(id).first())) return fail(404, 'Esa persona no existe.');
+  // Cambia el nombre y, si viene, la clave: la anterior deja de servir y se cierran las sesiones de esa persona, salvo la que hace el cambio.
+  // A quien administra (la primera cuenta) no la cambia otro adulto.
+  'PUT /api/users/:id': async ({ db, me, session, id, body }) => {
+    const person = await db.prepare('SELECT id = (SELECT owner_id FROM install) AS admin FROM people WHERE id = ?').bind(id).first();
+    if (!person) return fail(404, 'Esa persona no existe.');
+    if (person.admin && !me.admin) return fail(403, 'Esa cuenta la cambia solo quien administra la app.');
     const steps = [db.prepare('UPDATE people SET name = ? WHERE id = ?').bind(check.text(body.name, 'Nombre', 40), id)];
     if (body.code) {
       steps.push(
