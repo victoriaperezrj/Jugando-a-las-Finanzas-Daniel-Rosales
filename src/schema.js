@@ -85,6 +85,21 @@ const TABLES = [
     status TEXT NOT NULL DEFAULT 'active',
     created_at INTEGER NOT NULL
   )`,
+  // Las últimas respuestas de cada tema: de acá sale qué entiende y qué le cuesta a cada hijo. source: practica | examen
+  `CREATE TABLE IF NOT EXISTS answers (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    kid_id TEXT NOT NULL,
+    uid TEXT NOT NULL,
+    concept TEXT NOT NULL,
+    question TEXT NOT NULL,
+    pick TEXT NOT NULL,
+    ok INTEGER NOT NULL,
+    source TEXT NOT NULL,
+    date TEXT NOT NULL,
+    UNIQUE (kid_id, uid)
+  )`,
+  `CREATE TABLE IF NOT EXISTS practice_days (kid_id TEXT NOT NULL, date TEXT NOT NULL, n INTEGER NOT NULL, ok INTEGER NOT NULL, PRIMARY KEY (kid_id, date))`,
+  `CREATE TABLE IF NOT EXISTS songs (kid_id TEXT PRIMARY KEY, song TEXT NOT NULL)`,
   `CREATE UNIQUE INDEX IF NOT EXISTS one_active_goal ON goals (status) WHERE status = 'active'`,
 ];
 

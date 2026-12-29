@@ -14,15 +14,16 @@ async function build(kidId, moduleId, date) {
   };
   const seed = `${kidId}:${moduleId}:${date}`;
   const order = await shuffle(cards, seed);
-  return Promise.all(order.map(async (card) => ({ q: QUIZ[card].q, options: await shuffle(QUIZ[card].options, `${seed}:${card}`), right: QUIZ[card].options[0] })));
+  return Promise.all(order.map(async (card) => ({ card, q: QUIZ[card].q, options: await shuffle(QUIZ[card].options, `${seed}:${card}`), right: QUIZ[card].options[0] })));
 }
 
 export const questions = async (...args) => (await build(...args)).map(({ q, options }) => ({ q, options }));
 
-/** Porcentaje de aciertos, o null si las respuestas no tienen la forma esperada. */
+/** Porcentaje de aciertos y respuesta de cada tema, o null si las respuestas no tienen la forma esperada. */
 export async function grade(kidId, moduleId, date, answers) {
   const exam = await build(kidId, moduleId, date);
   if (!Array.isArray(answers) || answers.length !== exam.length) return null;
   if (!answers.every((a, i) => Number.isInteger(a) && exam[i].options[a] !== undefined)) return null;
-  return Math.round((answers.filter((a, i) => exam[i].options[a] === exam[i].right).length / exam.length) * 100);
+  const detail = exam.map((e, i) => ({ concept: e.card, pick: e.options[answers[i]], ok: e.options[answers[i]] === e.right }));
+  return { pct: Math.round((detail.filter((d) => d.ok).length / exam.length) * 100), detail };
 }

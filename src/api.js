@@ -1,8 +1,11 @@
 import { calc, nextIndex, modulePrize, DEFAULT_CONFIG, MODULE_IDS } from '../public/calc.js';
 import { SPECIES, isDue } from '../public/stars.js';
+import { PRACTICE_STARS, answerText, exercise, isRight } from '../public/practice.js';
+import { songFrom } from '../public/song.js';
 import { ensureSchema } from './schema.js';
 import { clearCookie, closeSession, currentUser, findByCode, hashCode, openSession, randomId, renewSession, sameText, sha256 } from './auth.js';
 import { grade, questions } from './exam.js';
+import { QUIZ } from './quiz.js';
 import * as check from './validate.js';
 
 const MAX_BODY = 50_000;
@@ -82,6 +85,60 @@ async function starsState(db, kidIds, today) {
   };
 }
 
+const KEEP = 5; // respuestas por tema: alcanzan para saber cómo viene hoy, y la tabla no crece sin fin
+const LESSON = 5; // ejercicios del día que dan las estrellas de la práctica
+const PRACTICE = 'practica'; // en `done`, ocupa el lugar de una tarea: una vez por día
+
+/** Guarda respuestas y borra las que ya no se miran. */
+const saveAnswers = (db, kidId, date, source, list) => [
+  ...list.map((a) =>
+    db
+      .prepare('INSERT OR IGNORE INTO answers (kid_id, uid, concept, question, pick, ok, source, date) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+      .bind(kidId, a.uid, a.concept, a.question, a.pick, a.ok ? 1 : 0, source, date),
+  ),
+  db
+    .prepare('DELETE FROM answers WHERE id IN (SELECT id FROM (SELECT id, ROW_NUMBER() OVER (PARTITION BY concept ORDER BY id DESC) AS n FROM answers WHERE kid_id = ?) WHERE n > ?)')
+    .bind(kidId, KEEP),
+];
+
+const dayBefore = (date) => new Date(Date.parse(date) - DAY).toISOString().slice(0, 10);
+
+/** Días seguidos de práctica. Si hoy todavía no practicó, la racha de ayer sigue viva. */
+export function streakOf(dates, today) {
+  const has = new Set(dates);
+  let d = has.has(today) ? today : dayBefore(today);
+  let n = 0;
+  for (; has.has(d); d = dayBefore(d)) n++;
+  return n;
+}
+
+/** Lo que falló, en palabras, para que un adulto pueda explicárselo. */
+function missOf(r) {
+  if (r.source === 'examen') {
+    const { q, options } = QUIZ[r.concept];
+    return { q, pick: r.pick, right: options[0], source: r.source, date: r.date };
+  }
+  const ex = exercise(r.question);
+  return ex && { q: ex.q, pick: answerText(ex, r.pick), right: answerText(ex, ex.right), why: ex.why, source: r.source, date: r.date };
+}
+
+async function learnState(db, kidId, today, parent) {
+  const [rows, days, song] = await Promise.all([
+    all(db.prepare('SELECT concept, question, pick, ok, source, date FROM answers WHERE kid_id = ? ORDER BY id DESC').bind(kidId)),
+    all(db.prepare('SELECT date, n, ok FROM practice_days WHERE kid_id = ? ORDER BY date DESC LIMIT 400').bind(kidId)),
+    db.prepare('SELECT song FROM songs WHERE kid_id = ?').bind(kidId).first(),
+  ]);
+  const concepts = {};
+  for (const r of rows) {
+    const c = (concepts[r.concept] ??= { last: [], date: r.date });
+    c.last.push(r.ok);
+    // Al chico se le dice qué tema repasar, pero no la pregunta ni la respuesta: el examen se vuelve a rendir.
+    if (parent && !r.ok && !c.miss) c.miss = missOf(r);
+  }
+  const weekAgo = new Date(Date.parse(today) - 6 * DAY).toISOString().slice(0, 10);
+  return { concepts, streak: streakOf(days.map((d) => d.date), today), week: days.filter((d) => d.date >= weekAgo), song: song?.song ?? null };
+}
+
 async function state(db, me, now) {
   await trackVisit(db, me.id, now);
   const parent = me.role === 'parent';
@@ -98,6 +155,7 @@ async function state(db, me, now) {
     attempts: data.flatMap((d) => d.attempts),
     payments: data.flatMap((d) => d.payments),
     stars: await starsState(db, kids.map((k) => k.id), todayAR(now)),
+    learn: Object.fromEntries(await Promise.all(kids.map(async (k) => [k.id, await learnState(db, k.id, todayAR(now), parent)]))),
     ...(parent && {
       people,
       visits: await all(db.prepare('SELECT user_id AS user, started_at AS start, last_at AS last FROM visits ORDER BY last_at DESC LIMIT 60')),
@@ -189,6 +247,35 @@ const kidRoutes = {
     return json({ ok: true });
   },
 
+  // La práctica se corrige acá aunque el navegador ya haya mostrado el resultado.
+  'POST /api/practice': async ({ db, me, body, now }) => {
+    if (!Array.isArray(body.answers) || body.answers.length > 50) return fail(400, 'Pedido no válido.');
+    const today = todayAR(now);
+    const known = new Set((await all(db.prepare('SELECT uid FROM answers WHERE kid_id = ?').bind(me.id))).map((r) => r.uid));
+    const list = [];
+    for (const a of body.answers) {
+      // Un ejercicio que ya no existe se saltea: así una versión vieja abierta no queda reintentando para siempre.
+      const ex = exercise(a?.id);
+      if (!ex || typeof a.pick !== 'string' || a.pick.length > 80 || !/^[\w-]{8,40}$/.test(a.uid ?? '') || known.has(a.uid)) continue;
+      known.add(a.uid);
+      list.push({ uid: a.uid, concept: ex.concept, question: ex.id, pick: a.pick, ok: isRight(ex, a.pick) });
+    }
+    if (list.length) {
+      await db.batch([
+        ...saveAnswers(db, me.id, today, 'practica', list),
+        db
+          .prepare('INSERT INTO practice_days (kid_id, date, n, ok) VALUES (?, ?, ?, ?) ON CONFLICT (kid_id, date) DO UPDATE SET n = n + excluded.n, ok = ok + excluded.ok')
+          .bind(me.id, today, list.length, list.filter((a) => a.ok).length),
+      ]);
+    }
+    const day = await db.prepare('SELECT n FROM practice_days WHERE kid_id = ? AND date = ?').bind(me.id, today).first();
+    const won =
+      day?.n >= LESSON &&
+      (await db.prepare('INSERT OR IGNORE INTO done (kid_id, task_id, date, stars, created_at) VALUES (?, ?, ?, ?, ?)').bind(me.id, PRACTICE, today, PRACTICE_STARS, now).run()).meta.changes > 0;
+    const dates = await all(db.prepare('SELECT date FROM practice_days WHERE kid_id = ? ORDER BY date DESC LIMIT 400').bind(me.id));
+    return json({ stars: won ? PRACTICE_STARS : 0, streak: streakOf(dates.map((d) => d.date), today) });
+  },
+
   'GET /api/exams/:id': async ({ db, me, id, now }) => {
     const blocked = await examBlocked(db, me.id, id, now);
     return blocked ?? json({ questions: await questions(me.id, id, todayAR(now)) });
@@ -198,17 +285,21 @@ const kidRoutes = {
     const blocked = await examBlocked(db, me.id, id, now);
     if (blocked) return blocked;
     const date = todayAR(now);
-    const pct = await grade(me.id, id, date, body.answers);
+    const result = await grade(me.id, id, date, body.answers);
     // El examen se arma según el día: si empezó antes de medianoche, hay que volver a pedirlo.
-    if (pct === null || body.date !== date) return fail(400, 'El examen cambió. Volvé a empezarlo.');
+    if (!result || body.date !== date) return fail(400, 'El examen cambió. Volvé a empezarlo.');
+    const { pct, detail } = result;
     const cfg = await loadConfig(db);
     const passed = pct >= cfg.passPct;
     const prize = modulePrize(cfg, id);
     try {
-      await db
-        .prepare('INSERT INTO attempts (id, kid_id, module, date, pct, status, prize, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
-        .bind(randomId(), me.id, id, date, pct, passed ? 'pending' : 'failed', prize, now)
-        .run();
+      // Todo junto: si el intento de hoy ya estaba, tampoco se guardan las respuestas.
+      await db.batch([
+        db
+          .prepare('INSERT INTO attempts (id, kid_id, module, date, pct, status, prize, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+          .bind(randomId(), me.id, id, date, pct, passed ? 'pending' : 'failed', prize, now),
+        ...saveAnswers(db, me.id, date, 'examen', detail.map((d) => ({ ...d, uid: `examen-${date}-${d.concept}`, question: 'examen' }))),
+      ]);
     } catch (e) {
       if (isDuplicate(e)) return fail(409, 'Ya rendiste este examen hoy. Podés volver a probar mañana.');
       throw e;
@@ -336,6 +427,18 @@ const parentRoutes = {
     const status = check.oneOf(body.status, 'Estado', ['achieved', 'cancelled']);
     const r = await db.prepare("UPDATE goals SET status = ? WHERE id = ? AND status = 'active'").bind(status, id).run();
     return r.meta.changes ? json({ ok: true }) : fail(409, 'Esa meta ya se cerró.');
+  },
+
+  'PUT /api/songs/:id': async ({ db, id, body }) => {
+    if (!(await loadKid(db, id))) return fail(404, 'Ese hijo no existe.');
+    if (!body.url) {
+      await db.prepare('DELETE FROM songs WHERE kid_id = ?').bind(id).run();
+      return json({ ok: true });
+    }
+    const song = songFrom(body.url);
+    if (!song) return fail(400, 'Pegá el link de un video de YouTube o de una canción de Spotify.');
+    await db.prepare('INSERT INTO songs (kid_id, song) VALUES (?, ?) ON CONFLICT (kid_id) DO UPDATE SET song = excluded.song').bind(id, song).run();
+    return json({ ok: true });
   },
 
   'POST /api/users': async ({ db, body, now }) => {
