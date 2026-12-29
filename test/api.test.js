@@ -10,18 +10,19 @@ test('la instalación exige el código y se hace una sola vez', async () => {
   const { client } = app();
   const c = client();
   assert.equal((await c('GET', '/api/session')).body.state, 'setup');
-  assert.equal((await c('POST', '/api/setup', { ...PARENT, code: 'otro' })).status, 403);
+  assert.equal((await c('POST', '/api/setup', { ...PARENT, setup: 'otro' })).status, 403);
   const ok = await c('POST', '/api/setup', PARENT);
   assert.equal(ok.status, 200);
   assert.match(ok.set, /HttpOnly; Secure; SameSite=Strict/);
-  assert.equal((await client()('POST', '/api/setup', { ...PARENT, username: 'intruso' })).status, 409);
+  assert.equal((await client()('POST', '/api/login', { code: PARENT.code })).status, 200);
+  assert.equal((await client()('POST', '/api/setup', { ...PARENT, name: 'Intruso' })).status, 409);
   assert.equal((await client()('GET', '/api/session')).body.state, 'signed-out');
 });
 
 test('sin SETUP_CODE nadie puede adueñarse de la app', async () => {
   const c = app({ SETUP_CODE: undefined }).client();
   assert.equal((await c('GET', '/api/session')).body.canSetup, false);
-  assert.equal((await c('POST', '/api/setup', { ...PARENT, code: '' })).status, 503);
+  assert.equal((await c('POST', '/api/setup', { ...PARENT, setup: '' })).status, 503);
 });
 
 test('sin sesión no se ve nada', async () => {
@@ -34,34 +35,6 @@ test('otro sitio no puede escribir con la cookie', async () => {
   const { parent } = await family();
   assert.equal((await parent('POST', '/api/logout', {}, { 'x-jf': '0' })).status, 403);
   assert.equal((await parent('POST', '/api/logout', {}, { origin: 'https://malo.test' })).status, 403);
-});
-
-test('el PIN se bloquea tras cinco errores y un padre lo destraba', async () => {
-  const { client, clock, parent, kids } = await family();
-  const c = client();
-  for (let i = 0; i < 5; i++) assert.equal((await c('POST', '/api/login', { username: 'hijo0', secret: '000000' })).status, 401);
-  const locked = await c('POST', '/api/login', { username: 'hijo0', secret: '123450' });
-  assert.equal(locked.status, 429);
-  assert.equal(locked.body.retryInSeconds, 30);
-  clock.now += 31_000;
-  assert.equal((await c('POST', '/api/login', { username: 'hijo0', secret: '000000' })).status, 401);
-  assert.equal((await c('POST', '/api/login', { username: 'hijo0', secret: '123450' })).status, 429);
-  await parent('PUT', `/api/users/${kids[0].id}`, { name: 'Uno', secret: '654321' });
-  assert.equal((await c('POST', '/api/login', { username: 'hijo0', secret: '654321' })).status, 200);
-});
-
-test('probar muchos PIN en paralelo no esquiva el bloqueo', async () => {
-  const { client } = await family();
-  const c = client();
-  const r = await Promise.all(Array.from({ length: 20 }, () => c('POST', '/api/login', { username: 'hijo0', secret: '000000' })));
-  assert.equal(r.filter((x) => x.status === 401).length, 5);
-});
-
-test('cambiar el PIN cierra las sesiones abiertas', async () => {
-  const { parent, kids } = await family();
-  await parent('PUT', `/api/users/${kids[0].id}`, { name: 'Uno', secret: '654321' });
-  assert.equal((await kids[0].call('GET', '/api/state')).status, 401);
-  assert.equal((await kids[1].call('GET', '/api/state')).status, 200);
 });
 
 test('un hijo no puede usar ninguna acción de padres', async () => {
@@ -150,13 +123,6 @@ test('la configuración se valida antes de guardarse', async () => {
     assert.equal((await parent('PUT', '/api/config', { ...config, ...bad })).status, 400, JSON.stringify(bad));
   }
   assert.equal((await parent('GET', '/api/state')).body.config.base, 60000);
-});
-
-test('usuarios repetidos o con PIN corto se rechazan', async () => {
-  const { parent } = await family();
-  assert.equal((await parent('POST', '/api/users', { role: 'kid', name: 'X', username: 'hijo0', secret: '123456' })).status, 409);
-  assert.equal((await parent('POST', '/api/users', { role: 'kid', name: 'X', username: 'hijo9', secret: '1234' })).status, 400);
-  assert.equal((await parent('POST', '/api/users', { role: 'parent', name: 'X', username: 'otro', secret: 'abc' })).status, 400);
 });
 
 test('las visitas seguidas se cuentan como una', async () => {

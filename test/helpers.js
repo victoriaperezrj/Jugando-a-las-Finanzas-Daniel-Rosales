@@ -1,4 +1,5 @@
 import { DatabaseSync } from 'node:sqlite';
+import { sha256 } from '../src/auth.js';
 import { handle } from '../src/api.js';
 import { QUIZ } from '../src/quiz.js';
 
@@ -31,9 +32,8 @@ export function fakeD1() {
 export function app(env = {}) {
   const ctx = { DB: fakeD1(), SETUP_CODE: 'codigo-de-prueba', ...env };
   const clock = { now: Date.parse('2027-01-20T15:00:00Z') };
-  const client = () => {
-    let cookie = '';
-    return async (method, path, body, headers = {}) => {
+  const client = (cookie = '') =>
+    async (method, path, body, headers = {}) => {
       const res = await handle(
         new Request(`https://app.test${path}`, {
           method,
@@ -47,11 +47,11 @@ export function app(env = {}) {
       if (set) cookie = set.split(';')[0];
       return { status: res.status, body: await res.json(), set };
     };
-  };
-  return { client, clock };
+  return { client, clock, DB: ctx.DB };
 }
 
-export const PARENT = { code: 'codigo-de-prueba', name: 'Adulto', username: 'adulto', secret: 'clave-larga-1' };
+export const PARENT = { setup: 'codigo-de-prueba', name: 'Adulto', code: '700100', adult: true };
+export const PERSON = { role: 'kid', name: 'Alguien', code: '700900', adult: true };
 
 /** App ya configurada con un padre y dos hijos, todos con la sesión abierta. */
 export async function family() {
@@ -59,14 +59,31 @@ export async function family() {
   const parent = a.client();
   await parent('POST', '/api/setup', PARENT);
   const kids = [];
-  for (const [i, name] of ['Uno', 'Dos'].entries()) {
-    const secret = `12345${i}`;
-    const { body } = await parent('POST', '/api/users', { role: 'kid', name, username: `hijo${i}`, secret });
+  for (const [name, code] of [['Uno', '700200'], ['Dos', '700300']]) {
+    const { body } = await parent('POST', '/api/users', { ...PERSON, name, code });
     const call = a.client();
-    await call('POST', '/api/login', { username: `hijo${i}`, secret });
-    kids.push({ id: body.id, call });
+    await call('POST', '/api/login', { code });
+    kids.push({ id: body.id, code, call });
   }
   return { ...a, parent, kids };
+}
+
+/** Base como la dejó la versión con usuario y clave: un adulto con la sesión abierta y un chico. */
+export async function legacyDb() {
+  const DB = fakeD1();
+  const token = 'ab'.repeat(32);
+  await DB.batch(
+    [
+      `CREATE TABLE users (id TEXT PRIMARY KEY, role TEXT NOT NULL, username TEXT NOT NULL UNIQUE, name TEXT NOT NULL, salt TEXT NOT NULL, hash TEXT NOT NULL,
+        failed INTEGER NOT NULL DEFAULT 0, locked_until INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL)`,
+      `CREATE TABLE install (id INTEGER PRIMARY KEY CHECK (id = 1), owner_id TEXT NOT NULL)`,
+      `CREATE TABLE sessions (token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL, expires_at INTEGER NOT NULL)`,
+      `INSERT INTO users (id, role, username, name, salt, hash, created_at) VALUES ('viejo1', 'parent', 'anterior', 'Anterior', 's', 'h', 1), ('viejo2', 'kid', 'chico', 'Chico', 's', 'h', 2)`,
+      `INSERT INTO install VALUES (1, 'viejo1')`,
+      `INSERT INTO sessions VALUES ('${await sha256(token)}', 'viejo1', ${Date.parse('2027-02-01T00:00:00Z')})`,
+    ].map((sql) => DB.prepare(sql)),
+  );
+  return { DB, cookie: `__Host-jf_session=${token}` };
 }
 
 const RIGHT = Object.fromEntries(Object.values(QUIZ).map((x) => [x.q, x.options[0]]));

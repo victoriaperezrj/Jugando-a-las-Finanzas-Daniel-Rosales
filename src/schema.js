@@ -1,13 +1,10 @@
 const TABLES = [
-  `CREATE TABLE IF NOT EXISTS users (
+  // code_hash NULL = todavía no tiene número (cuentas de la versión con usuario y clave).
+  `CREATE TABLE IF NOT EXISTS people (
     id TEXT PRIMARY KEY,
     role TEXT NOT NULL CHECK (role IN ('parent', 'kid')),
-    username TEXT NOT NULL UNIQUE,
     name TEXT NOT NULL,
-    salt TEXT NOT NULL,
-    hash TEXT NOT NULL,
-    failed INTEGER NOT NULL DEFAULT 0,
-    locked_until INTEGER NOT NULL DEFAULT 0,
+    code_hash TEXT UNIQUE,
     created_at INTEGER NOT NULL
   )`,
   // Una sola fila: garantiza que la instalación se configure una única vez aunque lleguen dos pedidos juntos.
@@ -17,10 +14,8 @@ const TABLES = [
     user_id TEXT NOT NULL,
     expires_at INTEGER NOT NULL
   )`,
-  // Una sola fila: crear una invitación reemplaza a la anterior.
-  `CREATE TABLE IF NOT EXISTS invite (id INTEGER PRIMARY KEY CHECK (id = 1), token_hash TEXT NOT NULL, expires_at INTEGER NOT NULL)`,
-  // Link con el que los chicos entran eligiendo su nombre. Se guarda legible para poder volver a copiarlo: sin el PIN no abre nada.
-  `CREATE TABLE IF NOT EXISTS family_link (id INTEGER PRIMARY KEY CHECK (id = 1), token TEXT NOT NULL)`,
+  // Números equivocados por conexión. Se borran solos después de un día sin errores.
+  `CREATE TABLE IF NOT EXISTS tries (who TEXT PRIMARY KEY, failed INTEGER NOT NULL, locked_until INTEGER NOT NULL, last_at INTEGER NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS visits (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id TEXT NOT NULL,
@@ -99,5 +94,9 @@ const ready = new WeakSet();
 export async function ensureSchema(db) {
   if (ready.has(db)) return;
   await db.batch(TABLES.map((sql) => db.prepare(sql)));
+  // La tabla `users` es de la versión con usuario y clave: se copian sus cuentas y queda sin uso.
+  if (await db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'users'").first()) {
+    await db.prepare('INSERT INTO people (id, role, name, created_at) SELECT id, role, name, created_at FROM users WHERE id NOT IN (SELECT id FROM people) ORDER BY rowid').run();
+  }
   ready.add(db);
 }
