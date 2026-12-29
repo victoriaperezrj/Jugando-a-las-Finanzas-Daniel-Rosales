@@ -42,20 +42,21 @@
 ## Seguridad
 
 - **Se entra solo con una clave**, sin usuario: es un juego familiar y un ingreso largo hace que se deje de usar. Sirve cualquier texto o número, sin largo máximo, y no se repite, porque también es lo que identifica a la persona. No distingue mayúsculas, y si son solo números ignora puntos, guiones y espacios: un teléfono se puede escribir de cualquier forma.
-- **El único piso son 4 caracteres**, sin 0000, 1234 ni parecidos: la dirección es pública y con menos entraría cualquiera. Se puede usar un teléfono o un cumpleaños, pero el formulario avisa que los conoce toda la familia, y al entrar por primera vez cada adulto puede elegir una que sepa solo él.
+- **El único piso son 4 caracteres**, sin 0000, 1234 ni parecidos: la dirección es pública y con menos entraría cualquiera. Se puede usar un teléfono o un cumpleaños, pero el formulario avisa que los conoce toda la familia, y cada adulto puede cambiar la suya desde el inicio.
 - **Límite de intentos.** Una clave corta tiene pocas combinaciones, así que lo que protege es no dejar probarlas. Desde el décimo error, cada conexión espera 30 segundos, y la espera se duplica hasta 1 hora. Con 200 errores en un día entre todas las conexiones, la entrada queda en pausa hasta que se vencen; quien ya está adentro no lo nota. El costo es que alguien podría provocar esa pausa a propósito.
 - **Entrar bien no borra los errores anteriores**: si no, con una clave propia se podrían probar las demás sin límite.
-- **El link personal trae la clave** después de `#`, que el navegador no manda al servidor, y se borra de la barra al entrar. Quien tenga el link entra como esa persona.
+- **Hay un solo link, sin datos de nadie.** Antes cada persona tenía el suyo con la clave adentro: confundía, y reenviarlo era regalar la cuenta. Los que ya se mandaron no se rompen: dejan la clave escrita y falta tocar Entrar.
 - **Sesión de 180 días desde el último uso**, en una cookie `HttpOnly`, `Secure`, `SameSite=Strict`. En la base quedan solo los hash de sesiones y claves. El de la clave usa PBKDF2 con una sal común, porque hay que encontrar a la persona a partir de ella; si se filtra la base, eso no protege a una clave corta.
 - **Cambiar una clave** anula la anterior y cierra las sesiones de esa persona, salvo la que hace el cambio.
 - **Solo los adultos dan de alta**, y confirman que son mayores de 18 años. No hay registro abierto, porque la dirección es pública y un adulto ve los datos de todos los chicos. Se puede cargar a alguien sin clave: aparece en la lista y no puede entrar hasta que se le ponga una.
 - **La primera cuenta es la que administra**: se muestra aparte de la familia y ningún otro adulto le puede cambiar el nombre ni la clave. En lo demás, todos los adultos pueden lo mismo.
-- **Abrir el link de otra persona con una sesión iniciada pregunta** qué hacer en vez de cambiar de cuenta.
 - La tabla `users`, de la versión con usuario y contraseña, se copia a `people` al arrancar y queda sin uso. Así las dos versiones conviven mientras se publica y se puede volver atrás.
 - La primera cuenta exige `SETUP_CODE`, para que nadie se adueñe de una instalación recién publicada.
 
 ## Entrada y bienvenida
 
-- **La entrada es una camiseta**: azul de punta a punta y una franja dorada donde están paradas las mascotas del juego. Es lo único llamativo; el resto queda quieto. El encabezado repite azul y franja en toda la app.
-- **La bienvenida aparece una vez por persona en cada dispositivo.** Los chicos eligen su mascota y ven en tres líneas de qué se trata. A los adultos les ofrece cambiar la clave que les dieron.
+- **La entrada es igual para cualquiera**: no saluda ni nombra a nadie. Clave, Entrar y adentro, sin pantallas en el medio. El saludo aparece recién con la sesión abierta.
+- **Es una camiseta**: azul, una franja dorada donde están paradas las mascotas y una hoja blanca con lo único que hay que hacer. Azul y oro se repiten en el encabezado y en los paneles de saludo.
+- **Cada inicio tiene un número que manda.** Los adultos ven la próxima transferencia; los chicos, su racha, sus estrellas y los temas que ya saben. Lo que se hace más seguido va elevado en el centro de la barra: registrar para los adultos, aprender para los chicos.
+- **La mascota se elige adentro**, en el mismo panel del saludo, la primera vez.
 - **"Para arrancar"** les muestra a los adultos qué falta (chicos, claves, tareas) y desaparece cuando está todo.

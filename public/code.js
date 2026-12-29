@@ -16,9 +16,7 @@ export const isCode = (code) => [...code].length >= MIN;
 /** 0000, 1234 o 87654: es lo primero que prueba cualquiera. */
 export const isEasy = (code) => /^(.)\1+$/u.test(code) || '01234567890'.includes(code) || '09876543210'.includes(code);
 
-export const linkFor = (origin, code) => `${origin}/#clave=${encodeURIComponent(code)}`;
-
-/** La clave que trae un link personal, o ''. Los primeros links decían "numero". */
+/** La clave que trae un link de los que se mandaban antes ("clave" o "numero"), o ''. Hoy el link es el mismo para todos. */
 export function codeInLink(hash) {
   const m = hash.match(/^#(?:clave|numero)=(.+)$/);
   if (!m) return '';
