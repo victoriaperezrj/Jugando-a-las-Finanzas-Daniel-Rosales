@@ -93,7 +93,7 @@ async function refresh() {
     const raw = JSON.stringify(rest);
     if (raw !== lastRaw) {
       lastRaw = raw;
-      if (!saving) cfg = structuredClone(data.config);
+      if (!saving) cfg = JSON.parse(JSON.stringify(data.config));
       render();
     }
     if (isParent()) renderVisits();
@@ -119,6 +119,8 @@ const gateHtml = (mode, title, html) => {
 };
 const BRAND = 'Jugando a las finanzas';
 const codeInput = (attrs = '') => `<input name="code" class="pin" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="off" ${attrs}>`;
+// Se escribe oculta; “Ver” sirve para controlarla antes de entrar.
+const secretCode = `<span class="peek">${codeInput('id="code" type="password" required')}<button type="button" id="peek" aria-pressed="false">Ver</button></span>`;
 const errorLine = (text = '') => `<p class="dn" id="gerr" role="alert">${esc(text)}</p>`;
 const waitText = (seconds) => (seconds ? ` Faltan ${seconds < 90 ? `${seconds} segundos` : `${Math.ceil(seconds / 60)} minutos`}.` : '');
 const failText = (e) => e.message + waitText(e.data?.retryInSeconds);
@@ -169,9 +171,9 @@ function showLogin(code) {
   gateHtml(
     'login',
     BRAND,
-    `<label>Tu clave${codeInput('required')}</label>
+    `<label for="code">Tu clave</label>${secretCode}
      ${errorLine()}<button class="pri" type="submit">Entrar</button>
-     <p class="mut small-t">La ponés una sola vez: este dispositivo te recuerda. ¿No tenés clave? Te la da un adulto de tu familia.</p>`,
+     <p class="mut small-t">La ponés una sola vez en este dispositivo. Si no tenés, te la da un adulto de tu familia.</p>`,
   );
   $('#gateform input').value = code;
   $('#gateform input').focus();
@@ -727,7 +729,7 @@ const TRAIL = [0, 1, 1.3, 0.3, -0.8];
 
 function unitHtml(k, m, i) {
   const p = passedAttempt(k.id, m.id);
-  const last = attemptsOf(k.id, m.id).at(-1);
+  const last = attemptsOf(k.id, m.id).slice(-1)[0];
   const st = p ? (p.status === 'approved' ? 'ok' : 'wait') : unlocked(k.id, i) ? 'open' : 'lock';
   const text = { ok: `Aprobado con ${p?.pct}%`, wait: `${p?.pct}%, falta el OK de un padre`, open: last ? `Último examen: ${last.pct}%` : 'Disponible', lock: 'Podés practicar. El examen se abre al aprobar el nivel anterior' }[st];
   const open = i === curMod.i;
@@ -751,7 +753,7 @@ function renderLearn() {
     const i = MODULE_IDS.findIndex((id, j) => unlocked(kid, j) && !passedAttempt(kid, id));
     curMod = { kid, i: Math.max(0, i) };
   }
-  $('#learntxt').textContent = `Qué entiende y qué le cuesta a cada uno, según sus últimas respuestas. Aprueban un nivel con ${cfg.passPct}% o más, y el premio se suma cuando lo confirmás.`;
+  $('#learntxt').textContent = `Qué entiende y qué le cuesta a cada uno. Aprueban un nivel con ${cfg.passPct}% o más y vos confirmás el premio.`;
   const songText = $('#songurl') === document.activeElement ? $('#songurl').value : null;
   $('#daily').innerHTML = isParent() ? insightHtml(k) : dailyHtml(k);
   if (songText !== null) {
@@ -926,11 +928,12 @@ function renderPet(kid, all, done) {
   });
   const top = Math.max(1, ...week.map((w) => w.stars));
   box.innerHTML = `<div class="pet"><div class="sprite">${species ? petSvg(species, st.i, 128) : '<span class="nopet">🥚</span>'}</div>
-    <div><h3>${esc(kid.name)}</h3><div class="big">⭐ ${total.toLocaleString('es-AR')}</div><div class="bubble">${species ? petTalk(all, done) : `${esc(kid.name)} todavía no eligió mascota. La elige la primera vez que entra.`}</div></div></div>
+    <div>${isParent() ? `<h3>${esc(kid.name)}</h3>` : ''}<div class="big">⭐ ${total.toLocaleString('es-AR')}</div><div class="bubble">${species ? petTalk(all, done) : `${esc(kid.name)} todavía no eligió mascota. La elige la primera vez que entra.`}</div></div></div>
     <div class="track"><b style="width:${st.pct}%"></b></div>
-    <div class="mut small-t">Etapa: ${st.name}${st.missing ? ` · ${st.missing === 1 ? 'falta' : 'faltan'} ${plural(st.missing)} para la próxima` : ' · llegó al máximo'}</div>
+    <div class="mut small-t">${st.name}${st.missing ? `: ${st.missing === 1 ? 'falta' : 'faltan'} ${plural(st.missing)} para crecer` : ': llegó al máximo'}</div>
+    <details class="more"><summary>Últimos 7 días</summary>
     <div class="week" role="img" aria-label="Estrellas de los últimos 7 días: ${week.map((w) => w.stars).join(', ')}">${week.map((w) => `<div><b style="height:${(w.stars / top) * 44}px"></b><span>${w.stars}</span><small>${DAY_NAMES[new Date(w.date).getUTCDay()]}</small></div>`).join('')}</div>
-    ${!isParent() ? '<button type="button" class="small" id="petchange">Cambiar de mascota</button>' : ''}`;
+    ${!isParent() ? '<button type="button" class="small" id="petchange">Cambiar de mascota</button>' : ''}</details>`;
 }
 
 function renderGoal() {
@@ -1078,7 +1081,7 @@ function simulate() {
   $('#sres').innerHTML = `<div class="lab" style="margin:0">Después de ${n === 1 ? '1 mes' : `${n} meses`} tendrías</div><div class="big">${fmt(s)}</div><div class="usd" style="font-size:18px">${U(s)} al dólar de referencia</div>
    <div class="brk"><span>Lo que pusiste vos</span><span>${fmt(put)}</span><span>Lo que ganó por intereses</span><span class="up">${sg(s - put)}</span></div>
    <div class="sb" role="img" aria-label="Crecimiento del ahorro mes a mes">${points.map((p, i) => `<div title="Mes ${i + 1}: ${fmt(p.s)}"><span class="g" style="height:${((p.s - p.put) / top) * 100}%"></span><span class="a" style="height:${(p.put / top) * 100}%"></span></div>`).join('')}</div>
-   <div class="leg"><span><i style="background:var(--co);opacity:.4"></i>Lo que pusiste</span><span><i style="background:var(--up)"></i>Intereses</span></div>
+   <div class="leg"><span><i style="background:var(--link);opacity:.4"></i>Lo que pusiste</span><span><i style="background:var(--up)"></i>Intereses</span></div>
    <div class="lesson">En una alcancía tendrías ${fmt(put)}, pero como los precios subieron, esos pesos compran lo que antes compraban ${fmt(boxReal)}. Invertido, tus ${fmt(s)} compran lo que antes compraban ${fmt(invReal)}.<br>${verdict}</div>`;
 }
 
@@ -1163,10 +1166,19 @@ document.addEventListener('click', async (e) => {
   const d = b.dataset;
   if (b.id === 'retry') return showGate();
   if (b.id === 'suggestcode') return ($('#ucode').value = suggestCode());
+  if (b.id === 'peek') {
+    const input = $('#gateform [name=code]');
+    const show = input.type === 'password';
+    input.type = show ? 'text' : 'password';
+    b.textContent = show ? 'Ocultar' : 'Ver';
+    b.setAttribute('aria-pressed', show);
+    return input.focus();
+  }
   if (b.id === 'logout') {
     if (!b.dataset.sure) toast('Para volver a entrar te va a pedir tu clave.');
     if (!sure(b)) return;
     await api('POST', 'logout').catch(() => {});
+    $('#look').open = false;
     dropHash();
     return showGate();
   }

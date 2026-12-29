@@ -58,5 +58,13 @@
 - **La entrada es igual para cualquiera**: no saluda ni nombra a nadie. Clave, Entrar y adentro, sin pantallas en el medio. El saludo aparece recién con la sesión abierta.
 - **Es una camiseta**: azul, una franja dorada donde están paradas las mascotas y una hoja blanca con lo único que hay que hacer. Azul y oro se repiten en el encabezado y en los paneles de saludo.
 - **Cada inicio tiene un número que manda.** Los adultos ven la próxima transferencia; los chicos, su racha, sus estrellas y los temas que ya saben. Lo que se hace más seguido va elevado en el centro de la barra: registrar para los adultos, aprender para los chicos.
+- **Claro u oscuro sigue al celular** y se puede fijar a mano desde el encabezado; la elección queda en ese dispositivo. `theme.js` corre antes que los estilos para que no parpadee al abrir, y en automático no interviene: lo resuelve el CSS.
+- **Se diseña para la pantalla que deja libre el navegador**, no para la del teléfono: un Samsung de 360 px muestra unos 612 de alto. La entrada entra completa y el botón queda arriba del teclado; en cada sección lo primero que se ve es lo que se usa, con una explicación de una o dos líneas.
+- **Nombre, modo de pantalla y salida van en un solo menú** para que el encabezado del celular sea de un renglón.
+- **Sin funciones de JavaScript recientes** (`structuredClone`, `findLast`, `Object.hasOwn`, `.at`): los navegadores de algunos celulares van varios años atrás. Lo controla `test/theme.test.js`.
 - **La mascota se elige adentro**, en el mismo panel del saludo, la primera vez.
 - **"Para arrancar"** les muestra a los adultos qué falta (chicos, claves, tareas) y desaparece cuando está todo.
+
+## Para más adelante
+
+- **Usuario y clave por separado, si la app suma otras familias.** Hoy la clave sola identifica a la persona: alcanza para una familia, pero obliga a que no se repita y a avisar cuando ya está en uso. Con varias familias ese aviso le confirmaría a un extraño que la clave existe. El usuario sería el documento o el teléfono, que no se repiten; la clave la elige cada persona y puede coincidir con la de otra.

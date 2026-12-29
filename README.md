@@ -62,6 +62,7 @@ npm test
 | `public/practice.js` | Ejercicios, niveles de cada tema, repaso y consejos para los adultos |
 | `public/lesson.js` | Lección a pantalla completa |
 | `public/party.js` | Festejo de nivel y ritmo de cuarteto generado por código |
+| `public/theme.js` | Modo claro, oscuro o automático |
 | `public/song.js` | Lectura de links de YouTube y Spotify |
 | `public/stars.js` | Etapas de la mascota, días de cada tarea y lista sugerida |
 | `public/pets.js` | Dibujos de las mascotas |
