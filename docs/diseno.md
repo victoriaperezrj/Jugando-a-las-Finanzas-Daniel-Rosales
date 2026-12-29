@@ -64,3 +64,7 @@
 - **Sin funciones de JavaScript recientes** (`structuredClone`, `findLast`, `Object.hasOwn`, `.at`): los navegadores de algunos celulares van varios años atrás. Lo controla `test/theme.test.js`.
 - **La mascota se elige adentro**, en el mismo panel del saludo, la primera vez.
 - **"Para arrancar"** les muestra a los adultos qué falta (chicos, claves, tareas) y desaparece cuando está todo.
+
+## Para más adelante
+
+- **Usuario y clave por separado, si la app suma otras familias.** Hoy la clave sola identifica a la persona: alcanza para una familia, pero obliga a que no se repita y a avisar cuando ya está en uso. Con varias familias ese aviso le confirmaría a un extraño que la clave existe. El usuario sería el documento o el teléfono, que no se repiten; la clave la elige cada persona y puede coincidir con la de otra.
