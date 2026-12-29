@@ -43,8 +43,8 @@ export const adult = (v) => v === true || bad('Solo una persona mayor de 18 año
 
 export function code(v) {
   const c = typeof v === 'string' ? cleanCode(v) : '';
-  if (!isCode(c)) bad('El número para entrar tiene que tener entre 6 y 8 cifras.');
-  return isEasy(c) ? bad('Ese número es muy fácil de adivinar. Elegí otro.') : c;
+  if (!isCode(c)) bad('La clave tiene que tener 4 caracteres o más.');
+  return isEasy(c) ? bad('Esa clave es la primera que probaría cualquiera. Elegí otra.') : c;
 }
 
 export function config(c) {
