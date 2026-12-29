@@ -1,19 +1,24 @@
+import { cleanCode, isCode } from '../public/code.js';
+
 const COOKIE = '__Host-jf_session';
-const SESSION_DAYS = 30;
+const DAY = 86_400_000;
+const SESSION_DAYS = 180; // desde el último uso
 const ITERATIONS = 100_000; // máximo que admite el runtime de Workers
-const FREE_ATTEMPTS = 5;
+const FREE_ATTEMPTS = 10; // por conexión
+const DAILY_ATTEMPTS = 200; // entre todas: un número corto no aguanta que lo prueben desde miles de conexiones a la vez
+// La misma para todos, a propósito: el número es lo único que se escribe, así que tiene que alcanzar para encontrar a la persona.
+const SALT = 'jugando-a-las-finanzas/codigo';
 
 const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
-const unhex = (s) => new Uint8Array((s.match(/../g) ?? []).map((h) => parseInt(h, 16)));
 const encode = (s) => new TextEncoder().encode(s);
 
 export const randomId = () => hex(crypto.getRandomValues(new Uint8Array(12)));
 export const randomToken = () => hex(crypto.getRandomValues(new Uint8Array(32)));
 export const sha256 = async (text) => hex(await crypto.subtle.digest('SHA-256', encode(text)));
 
-async function derive(secret, saltHex) {
-  const key = await crypto.subtle.importKey('raw', encode(secret), 'PBKDF2', false, ['deriveBits']);
-  return hex(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: unhex(saltHex), iterations: ITERATIONS }, key, 256));
+export async function hashCode(code) {
+  const key = await crypto.subtle.importKey('raw', encode(code), 'PBKDF2', false, ['deriveBits']);
+  return hex(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: encode(SALT), iterations: ITERATIONS }, key, 256));
 }
 
 export function sameText(a, b) {
@@ -21,11 +26,6 @@ export function sameText(a, b) {
   let diff = 0;
   for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
   return diff === 0;
-}
-
-export async function hashSecret(secret) {
-  const salt = hex(crypto.getRandomValues(new Uint8Array(16)));
-  return { salt, hash: await derive(secret, salt) };
 }
 
 const cookie = (token, maxAge) => `${COOKIE}=${token}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${maxAge}`;
@@ -36,23 +36,36 @@ function readToken(request) {
   return m ? m[1] : null;
 }
 
+/** Devuelve { me, session } si hay una sesión abierta, o {}. */
 export async function currentUser(request, db, now) {
   const token = readToken(request);
-  if (!token) return null;
-  return db
-    .prepare('SELECT u.id, u.role, u.username, u.name FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ?')
-    .bind(await sha256(token), now)
+  if (!token) return {};
+  const hash = await sha256(token);
+  const row = await db
+    .prepare('SELECT p.id, p.role, p.name, s.expires_at FROM sessions s JOIN people p ON p.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ?')
+    .bind(hash, now)
     .first();
+  if (!row) return {};
+  const { expires_at: expires, ...me } = row;
+  return { me, session: { token, hash, expires } };
+}
+
+/** Mientras se use la app no vuelve a pedir el número: una vez por día corre el vencimiento. Devuelve la cookie nueva o null. */
+export async function renewSession(db, session, now) {
+  const until = now + SESSION_DAYS * DAY;
+  if (session.expires > until - DAY) return null;
+  await db.prepare('UPDATE sessions SET expires_at = ? WHERE token_hash = ?').bind(until, session.hash).run();
+  return cookie(session.token, (SESSION_DAYS * DAY) / 1000);
 }
 
 export async function openSession(db, userId, now) {
   const token = randomToken();
-  const maxAge = SESSION_DAYS * 86_400;
+  const maxAge = SESSION_DAYS * DAY;
   await db.batch([
     db.prepare('DELETE FROM sessions WHERE expires_at <= ?').bind(now),
-    db.prepare('INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)').bind(await sha256(token), userId, now + maxAge * 1000),
+    db.prepare('INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)').bind(await sha256(token), userId, now + maxAge),
   ]);
-  return cookie(token, maxAge);
+  return cookie(token, maxAge / 1000);
 }
 
 export async function closeSession(request, db) {
@@ -60,29 +73,45 @@ export async function closeSession(request, db) {
   if (token) await db.prepare('DELETE FROM sessions WHERE token_hash = ?').bind(await sha256(token)).run();
 }
 
-/** Devuelve { user } si entró, o { error, status, retryInSeconds? }. */
-export async function login(db, username, secret, now) {
-  const wrong = { status: 401, error: 'Usuario o clave incorrectos.' };
-  const u = await db.prepare('SELECT * FROM users WHERE username = ?').bind(username).first();
-  if (!u) {
-    await derive(secret, '00'.repeat(16)); // mismo tiempo de respuesta exista o no el usuario
-    return wrong;
-  }
+/** Identifica la conexión sin guardar la IP. En IPv6 cada casa recibe un bloque entero, así que cuenta el bloque (/64). */
+function connection(request) {
+  const ip = request.headers.get('cf-connecting-ip') ?? '';
+  if (!ip.includes(':')) return sha256(ip);
+  const [head, tail] = ip.split('::');
+  const start = head.split(':').filter(Boolean);
+  const end = tail?.split(':').filter(Boolean) ?? [];
+  const groups = tail === undefined ? start : [...start, ...Array(Math.max(0, 8 - start.length - end.length)).fill('0'), ...end];
+  return sha256(groups.slice(0, 4).map((g) => parseInt(g, 16)).join(':'));
+}
+
+/** Devuelve { person } si el número es de alguien, o { error, status, retryInSeconds? }. */
+export async function findByCode(request, db, typed, now) {
+  const wrong = { status: 401, error: 'Ese número no es correcto. Si no te lo acordás, pedile a un adulto que te ponga uno nuevo.' };
+  const code = typeof typed === 'string' ? cleanCode(typed) : '';
+  if (!isCode(code)) return wrong;
+  const who = await connection(request);
   // Contar el intento y bloquear es una sola operación: muchos pedidos en paralelo no consiguen intentos de más.
-  // Desde el quinto error seguido, la espera se duplica: 30 s, 1 min, 2 min… hasta 1 hora.
-  const counted = await db
-    .prepare(
-      `UPDATE users SET failed = failed + 1,
-         locked_until = CASE WHEN failed + 1 >= ${FREE_ATTEMPTS} THEN ?1 + MIN(30000 << MIN(failed + 1 - ${FREE_ATTEMPTS}, 7), 3600000) ELSE 0 END
-       WHERE id = ?2 AND locked_until <= ?1 RETURNING failed`,
-    )
-    .bind(now, u.id)
-    .first();
-  if (!counted) {
-    const { locked_until: until } = await db.prepare('SELECT locked_until FROM users WHERE id = ?').bind(u.id).first();
-    return { status: 429, error: 'Demasiados intentos. Esperá un rato antes de volver a probar.', retryInSeconds: Math.max(1, Math.ceil((until - now) / 1000)) };
+  // Desde el décimo error, la espera se duplica: 30 s, 1 min, 2 min… hasta 1 hora. La cuenta vuelve a cero tras un día sin errores.
+  const [, counted] = await db.batch([
+    db.prepare('DELETE FROM tries WHERE last_at <= ?').bind(now - DAY),
+    db
+      .prepare(
+        `INSERT INTO tries (who, failed, locked_until, last_at)
+         SELECT ?1, 1, 0, ?2 WHERE (SELECT COALESCE(SUM(failed), 0) FROM tries) < ${DAILY_ATTEMPTS}
+         ON CONFLICT (who) DO UPDATE SET failed = failed + 1, last_at = ?2,
+           locked_until = CASE WHEN failed + 1 >= ${FREE_ATTEMPTS} THEN ?2 + MIN(30000 << MIN(failed + 1 - ${FREE_ATTEMPTS}, 7), 3600000) ELSE 0 END
+         WHERE locked_until <= ?2`,
+      )
+      .bind(who, now),
+  ]);
+  if (!counted.meta.changes) {
+    const until = (await db.prepare('SELECT locked_until FROM tries WHERE who = ?').bind(who).first())?.locked_until ?? 0;
+    if (until > now) return { status: 429, error: 'Demasiados intentos. Esperá un rato antes de volver a probar.', retryInSeconds: Math.ceil((until - now) / 1000) };
+    return { status: 429, error: 'Hubo demasiados intentos en el día y la entrada está en pausa. Quien ya está adentro sigue normal; probá más tarde.' };
   }
-  if (!sameText(await derive(secret, u.salt), u.hash)) return wrong;
-  await db.prepare('UPDATE users SET failed = 0, locked_until = 0 WHERE id = ?').bind(u.id).run();
-  return { user: u };
+  const person = await db.prepare('SELECT id, name FROM people WHERE code_hash = ?').bind(await hashCode(code)).first();
+  if (!person) return wrong;
+  // Se descuenta solo este intento: si entrar borrara la cuenta, con un número propio se podrían probar los demás sin límite.
+  await db.prepare('UPDATE tries SET failed = failed - 1, locked_until = 0 WHERE who = ?').bind(who).run();
+  return { person };
 }

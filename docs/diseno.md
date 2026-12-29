@@ -32,10 +32,14 @@
 
 ## Seguridad
 
-- Claves y PIN con PBKDF2 y sal propia. Sesión en cookie `HttpOnly`, `Secure`, `SameSite=Strict`; en la base solo queda su hash.
-- Tras 5 errores seguidos el usuario se bloquea 30 segundos, y la espera se duplica hasta 1 hora. Un adulto lo destraba cambiando el PIN.
-- Los adultos entran por invitación: un link de un solo uso que vence a los 7 días. No hay registro abierto, porque la dirección es pública y un adulto ve los datos de todos los chicos.
-- Los chicos entran con un link común a toda la familia, que muestra sus nombres y pide el PIN. Es reutilizable y no vence, así que el PIN sigue siendo lo que protege: se bloquea a los cinco errores. Sin el link, la app no muestra ningún nombre. Ese link se guarda legible en la base para poder volver a copiarlo; el de los adultos no, porque da permisos por sí solo.
-- Abrir un link con otra sesión iniciada pregunta qué hacer en vez de entrar a esa cuenta.
-- La clave de un adulto pide solo 4 caracteres, porque hoy es un juego familiar y no mueve plata. El bloqueo por intentos cubre lo básico; si la app crece, hay que subir esa exigencia.
+- **Se entra solo con un número**, sin usuario ni contraseña: es un juego familiar y una clave larga hace que se deje de usar. Lo elige un adulto, de 6 a 8 cifras, y no se repite, porque también es lo que identifica a la persona.
+- **La app sugiere uno al azar.** Se puede poner una fecha de cumpleaños, pero el formulario avisa que es lo primero que probaría alguien que conoce a la familia. No acepta 000000, 123456 ni parecidos.
+- **Límite de intentos.** Un número de 6 cifras tiene un millón de combinaciones, así que lo que protege es no dejar probarlas. Desde el décimo error, cada conexión espera 30 segundos, y la espera se duplica hasta 1 hora. Con 200 errores en un día entre todas las conexiones, la entrada queda en pausa hasta que se vencen; quien ya está adentro no lo nota. El costo es que alguien podría provocar esa pausa a propósito.
+- **Entrar bien no borra los errores anteriores**: si no, con un número propio se podrían probar los demás sin límite.
+- **El link personal trae el número** después de `#`, que el navegador no manda al servidor, y se borra de la barra al entrar. Quien tenga el link entra como esa persona.
+- **Sesión de 180 días desde el último uso**, en una cookie `HttpOnly`, `Secure`, `SameSite=Strict`. En la base quedan solo los hash de sesiones y números. El del número usa PBKDF2 con una sal común, porque hay que encontrar a la persona a partir de él; con tan pocas combinaciones, eso no lo protege si se filtra la base.
+- **Cambiar un número** anula el anterior y cierra las sesiones de esa persona, salvo la que hace el cambio.
+- **Solo los adultos dan de alta**, y confirman que son mayores de 18 años. No hay registro abierto, porque la dirección es pública y un adulto ve los datos de todos los chicos.
+- **Abrir el link de otra persona con una sesión iniciada pregunta** qué hacer en vez de cambiar de cuenta.
+- La tabla `users`, de la versión con usuario y clave, se copia a `people` al arrancar y queda sin uso. Así las dos versiones conviven mientras se publica y se puede volver atrás.
 - La primera cuenta exige `SETUP_CODE`, para que nadie se adueñe de una instalación recién publicada.

@@ -1,4 +1,5 @@
 import { YEAR, MODULE_IDS, DEFAULT_CONFIG, ipcKey } from '../public/calc.js';
+import { cleanCode, isCode, isEasy } from '../public/code.js';
 import { ALL_DAYS, ICONS, MOMENTS } from '../public/stars.js';
 
 export class BadRequest extends Error {}
@@ -37,14 +38,13 @@ export function dateInYear(v) {
   return +v.slice(0, 4) === YEAR ? v : bad(`Elegí una fecha de ${YEAR}.`);
 }
 
-export function username(v) {
-  const u = typeof v === 'string' ? v.trim().toLowerCase() : '';
-  return /^[a-z0-9._-]{3,30}$/.test(u) ? u : bad('Usuario: de 3 a 30 letras sin tilde, números, punto o guion.');
-}
+/** La app no puede comprobar la edad: pide que quien da de alta lo confirme. */
+export const adult = (v) => v === true || bad('Solo una persona mayor de 18 años puede dar de alta a otra. Marcá la confirmación.');
 
-export function secret(v, role) {
-  if (role === 'kid') return typeof v === 'string' && /^\d{6}$/.test(v) ? v : bad('El PIN tiene que tener 6 números.');
-  return typeof v === 'string' && v.length >= 4 && v.length <= 200 ? v : bad('La clave tiene que tener al menos 4 caracteres.');
+export function code(v) {
+  const c = typeof v === 'string' ? cleanCode(v) : '';
+  if (!isCode(c)) bad('El número para entrar tiene que tener entre 6 y 8 cifras.');
+  return isEasy(c) ? bad('Ese número es muy fácil de adivinar. Elegí otro.') : c;
 }
 
 export function config(c) {

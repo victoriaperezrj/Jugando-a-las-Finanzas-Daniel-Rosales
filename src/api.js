@@ -1,8 +1,7 @@
 import { calc, nextIndex, modulePrize, DEFAULT_CONFIG, MODULE_IDS } from '../public/calc.js';
 import { SPECIES, isDue } from '../public/stars.js';
-import MANIFEST from '../public/manifest.js';
 import { ensureSchema } from './schema.js';
-import { clearCookie, closeSession, currentUser, hashSecret, login, openSession, randomId, randomToken, sameText, sha256 } from './auth.js';
+import { clearCookie, closeSession, currentUser, findByCode, hashCode, openSession, randomId, renewSession, sameText, sha256 } from './auth.js';
 import { grade, questions } from './exam.js';
 import * as check from './validate.js';
 
@@ -32,7 +31,7 @@ async function loadConfig(db) {
   return row ? JSON.parse(row.data) : structuredClone(DEFAULT_CONFIG);
 }
 
-const loadKid = (db, id) => db.prepare("SELECT id, name FROM users WHERE id = ? AND role = 'kid'").bind(String(id)).first();
+const loadKid = (db, id) => db.prepare("SELECT id, name FROM people WHERE id = ? AND role = 'kid'").bind(String(id)).first();
 
 async function kidData(db, kidId) {
   const [events, attempts, payments] = await Promise.all([
@@ -86,7 +85,7 @@ async function starsState(db, kidIds, today) {
 async function state(db, me, now) {
   await trackVisit(db, me.id, now);
   const parent = me.role === 'parent';
-  const people = await all(db.prepare('SELECT id, role, username, name FROM users ORDER BY rowid'));
+  const people = await all(db.prepare('SELECT id, role, name, code_hash IS NOT NULL AS code FROM people ORDER BY rowid'));
   const kids = people.filter((u) => u.role === 'kid' && (parent || u.id === me.id));
   const data = await Promise.all(kids.map((k) => kidData(db, k.id)));
   return {
@@ -101,36 +100,23 @@ async function state(db, me, now) {
     stars: await starsState(db, kids.map((k) => k.id), todayAR(now)),
     ...(parent && {
       people,
-      familyLink: (await db.prepare('SELECT token FROM family_link').first())?.token ?? null,
-      invite: (await db.prepare('SELECT expires_at FROM invite WHERE expires_at > ?').bind(now).first())?.expires_at ?? null,
       visits: await all(db.prepare('SELECT user_id AS user, started_at AS start, last_at AS last FROM visits ORDER BY last_at DESC LIMIT 60')),
     }),
   };
 }
 
-/** Con `invite`, el usuario se crea solo si esa invitación todavía existe. */
-async function createUser(db, role, body, now, invite = null) {
-  const user = { id: randomId(), role, name: check.text(body.name, 'Nombre', 40), username: check.username(body.username) };
-  const { salt, hash } = await hashSecret(check.secret(body.secret, role));
+/** El número lo elige quien da de alta. En la base queda solo su hash. */
+async function newPerson(db, role, body, now) {
+  check.adult(body.adult);
+  const id = randomId();
   const insert = db
-    .prepare(
-      `INSERT INTO users (id, role, username, name, salt, hash, created_at)
-       SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7 WHERE ?8 IS NULL OR EXISTS (SELECT 1 FROM invite WHERE token_hash = ?8)`,
-    )
-    .bind(user.id, role, user.username, user.name, salt, hash, now, invite);
-  return { user, insert };
+    .prepare('INSERT INTO people (id, role, name, code_hash, created_at) VALUES (?, ?, ?, ?, ?)')
+    .bind(id, role, check.text(body.name, 'Nombre', 40), await hashCode(check.code(body.code)), now);
+  return { id, insert };
 }
 
 const isDuplicate = (e) => /UNIQUE|PRIMARY KEY/i.test(String(e?.message));
-
-const INVITE_DAYS = 7;
-const inviteGone = () => fail(410, 'Esta invitación ya se usó o venció. Pedí una nueva.');
-
-async function inviteHash(db, token, now) {
-  if (typeof token !== 'string' || !/^[a-f0-9]{64}$/.test(token)) return null;
-  const hash = await sha256(token);
-  return (await db.prepare('SELECT 1 FROM invite WHERE token_hash = ? AND expires_at > ?').bind(hash, now).first()) ? hash : null;
-}
+const codeTaken = () => fail(409, 'Ese número ya lo usa otra persona. Elegí otro.');
 
 const publicRoutes = {
   'GET /api/session': async ({ db, env, me }) => {
@@ -140,52 +126,27 @@ const publicRoutes = {
   },
 
   'POST /api/setup': async ({ db, env, body, now }) => {
-    if (await db.prepare('SELECT 1 FROM install').first()) return fail(409, 'La app ya está configurada. Entrá con tu usuario.');
+    if (await db.prepare('SELECT 1 FROM install').first()) return fail(409, 'La app ya está configurada. Entrá con tu número.');
     if (!env.SETUP_CODE) return fail(503, 'Falta cargar SETUP_CODE en Cloudflare.');
-    if (typeof body.code !== 'string' || !sameText(await sha256(body.code), await sha256(env.SETUP_CODE))) return fail(403, 'El código de instalación no es correcto.');
-    const { user, insert } = await createUser(db, 'parent', body, now);
+    if (typeof body.setup !== 'string' || !sameText(await sha256(body.setup), await sha256(env.SETUP_CODE))) return fail(403, 'El código de instalación no es correcto.');
+    const { id, insert } = await newPerson(db, 'parent', body, now);
     try {
-      await db.batch([db.prepare('INSERT INTO install (id, owner_id) VALUES (1, ?)').bind(user.id), insert]);
+      await db.batch([db.prepare('INSERT INTO install (id, owner_id) VALUES (1, ?)').bind(id), insert]);
     } catch (e) {
-      if (isDuplicate(e)) return fail(409, 'La app ya está configurada. Entrá con tu usuario.');
+      if (isDuplicate(e)) return fail(409, 'La app ya está configurada. Entrá con tu número.');
       throw e;
     }
-    return json({ ok: true }, 200, { 'set-cookie': await openSession(db, user.id, now) });
+    return json({ ok: true }, 200, { 'set-cookie': await openSession(db, id, now) });
   },
 
-  // Con el link de la familia, los chicos eligen su nombre y después ponen el PIN. Sin el link no se muestra ningún nombre.
-  'POST /api/family': async ({ db, body }) => {
-    const token = typeof body.token === 'string' ? body.token : '';
-    if (!(await db.prepare('SELECT 1 FROM family_link WHERE token = ?').bind(token).first())) return fail(410, 'El link de los chicos cambió. Pedile el nuevo a un adulto.');
-    return json({ kids: await all(db.prepare("SELECT u.username, u.name, p.species FROM users u LEFT JOIN pets p ON p.kid_id = u.id WHERE u.role = 'kid' ORDER BY u.rowid")) });
-  },
-
-  // Hace que el ícono agregado a la pantalla de inicio conserve el link de la familia (en iPhone no comparte datos con Safari).
-  'GET /api/manifest/:id': async ({ id }) => json({ ...MANIFEST, start_url: `/#familia=${id}` }, 200, { 'content-type': 'application/manifest+json' }),
-
-  'POST /api/invite': async ({ db, body, now }) => ((await inviteHash(db, body.token, now)) ? json({ ok: true }) : inviteGone()),
-
-  // Quien trae una invitación vigente crea su propia cuenta de adulto.
-  'POST /api/join': async ({ db, body, now }) => {
-    const hash = await inviteHash(db, body.token, now);
-    if (!hash) return inviteGone();
-    const { user, insert } = await createUser(db, 'parent', body, now, hash);
-    try {
-      // Las dos operaciones van juntas: si el usuario está repetido, la invitación sigue sirviendo.
-      const [created] = await db.batch([insert, db.prepare('DELETE FROM invite WHERE token_hash = ?').bind(hash)]);
-      if (!created.meta.changes) return inviteGone();
-    } catch (e) {
-      if (isDuplicate(e)) return fail(409, 'Ese usuario ya existe. Elegí otro.');
-      throw e;
-    }
-    return json({ ok: true }, 201, { 'set-cookie': await openSession(db, user.id, now) });
-  },
-
-  'POST /api/login': async ({ db, body, now }) => {
-    if (typeof body.username !== 'string' || typeof body.secret !== 'string' || body.secret.length > 200) return fail(401, 'Usuario o clave incorrectos.');
-    const r = await login(db, body.username.trim().toLowerCase(), body.secret, now);
-    if (!r.user) return fail(r.status, r.error, r.retryInSeconds ? { retryInSeconds: r.retryInSeconds } : {});
-    return json({ ok: true }, 200, { 'set-cookie': await openSession(db, r.user.id, now) });
+  // Con una sesión de otra persona abierta avisa de quién es el número en vez de cambiar: el adulto que prueba un link no pierde su cuenta.
+  'POST /api/login': async ({ request, db, me, body, now }) => {
+    const { person, status, error, ...more } = await findByCode(request, db, body.code, now);
+    if (!person) return fail(status, error, more);
+    if (me?.id === person.id) return json({ ok: true });
+    if (me && body.switch !== true) return fail(409, `Ese número es de ${person.name}.`, { name: person.name });
+    if (me) await closeSession(request, db);
+    return json({ ok: true }, 200, { 'set-cookie': await openSession(db, person.id, now) });
   },
 
   'POST /api/logout': async ({ db, request }) => {
@@ -195,7 +156,10 @@ const publicRoutes = {
 };
 
 const userRoutes = {
-  'GET /api/state': async ({ db, me, now }) => json(await state(db, me, now)),
+  'GET /api/state': async ({ db, me, session, now }) => {
+    const cookie = await renewSession(db, session, now);
+    return json(await state(db, me, now), 200, cookie ? { 'set-cookie': cookie } : {});
+  },
 
   // Se marca y se desmarca solo el día de hoy. Un hijo, lo suyo; un adulto, lo de cualquiera.
   'POST /api/done': async ({ db, me, body, now }) => {
@@ -373,53 +337,33 @@ const parentRoutes = {
     return r.meta.changes ? json({ ok: true }) : fail(409, 'Esa meta ya se cerró.');
   },
 
-  // Crear un link nuevo deja sin efecto el anterior.
-  'POST /api/family/link': async ({ db }) => {
-    await db.prepare('INSERT OR REPLACE INTO family_link (id, token) VALUES (1, ?)').bind(randomToken()).run();
-    return json({ ok: true }, 201);
-  },
-
-  'DELETE /api/family/link': async ({ db }) => {
-    await db.prepare('DELETE FROM family_link').run();
-    return json({ ok: true });
-  },
-
-  // El link se muestra una sola vez: en la base queda solo su hash.
-  'POST /api/invites': async ({ db, now }) => {
-    const token = randomToken();
-    await db.prepare('INSERT OR REPLACE INTO invite (id, token_hash, expires_at) VALUES (1, ?, ?)').bind(await sha256(token), now + INVITE_DAYS * DAY).run();
-    return json({ token }, 201);
-  },
-
-  'DELETE /api/invites': async ({ db }) => {
-    await db.prepare('DELETE FROM invite').run();
-    return json({ ok: true });
-  },
-
   'POST /api/users': async ({ db, body, now }) => {
-    const { user, insert } = await createUser(db, check.oneOf(body.role, 'Tipo de usuario', ['parent', 'kid']), body, now);
+    const { id, insert } = await newPerson(db, check.oneOf(body.role, 'Tipo de persona', ['parent', 'kid']), body, now);
     try {
       await insert.run();
     } catch (e) {
-      if (isDuplicate(e)) return fail(409, 'Ese usuario ya existe. Elegí otro.');
+      if (isDuplicate(e)) return codeTaken();
       throw e;
     }
-    return json({ id: user.id }, 201);
+    return json({ id }, 201);
   },
 
-  // Cambia nombre y, si viene, la clave o PIN. Un cambio de clave cierra las sesiones abiertas y levanta el bloqueo.
-  'PUT /api/users/:id': async ({ db, id, body }) => {
-    const u = await db.prepare('SELECT id, role FROM users WHERE id = ?').bind(id).first();
-    if (!u) return fail(404, 'Ese usuario no existe.');
-    const steps = [db.prepare('UPDATE users SET name = ? WHERE id = ?').bind(check.text(body.name, 'Nombre', 40), id)];
-    if (body.secret) {
-      const { salt, hash } = await hashSecret(check.secret(body.secret, u.role));
+  // Cambia el nombre y, si viene, el número: el anterior deja de servir y se cierran las sesiones de esa persona, salvo la que hace el cambio.
+  'PUT /api/users/:id': async ({ db, session, id, body }) => {
+    if (!(await db.prepare('SELECT 1 FROM people WHERE id = ?').bind(id).first())) return fail(404, 'Esa persona no existe.');
+    const steps = [db.prepare('UPDATE people SET name = ? WHERE id = ?').bind(check.text(body.name, 'Nombre', 40), id)];
+    if (body.code) {
       steps.push(
-        db.prepare('UPDATE users SET salt = ?, hash = ?, failed = 0, locked_until = 0 WHERE id = ?').bind(salt, hash, id),
-        db.prepare('DELETE FROM sessions WHERE user_id = ?').bind(id),
+        db.prepare('UPDATE people SET code_hash = ? WHERE id = ?').bind(await hashCode(check.code(body.code)), id),
+        db.prepare('DELETE FROM sessions WHERE user_id = ? AND token_hash <> ?').bind(id, session.hash),
       );
     }
-    await db.batch(steps);
+    try {
+      await db.batch(steps);
+    } catch (e) {
+      if (isDuplicate(e)) return codeTaken();
+      throw e;
+    }
     return json({ ok: true });
   },
 };
@@ -442,7 +386,7 @@ export async function handle(request, env, now = Date.now()) {
     if (request.headers.get('x-jf') !== '1' || (origin !== null && origin !== url.origin)) return fail(403, 'Origen no permitido.');
   }
   await ensureSchema(db);
-  const me = await currentUser(request, db, now);
+  const { me, session } = await currentUser(request, db, now);
   const find = (routes) => match(routes, method, url.pathname);
 
   const open = find(publicRoutes);
@@ -454,7 +398,7 @@ export async function handle(request, env, now = Date.now()) {
   }
   try {
     const body = method === 'GET' ? null : await readBody(request);
-    return await route.run({ request, env, db, me, now, body, id: route.id });
+    return await route.run({ request, env, db, me, session, now, body, id: route.id });
   } catch (e) {
     if (e instanceof check.BadRequest) return fail(400, e.message);
     throw e;
