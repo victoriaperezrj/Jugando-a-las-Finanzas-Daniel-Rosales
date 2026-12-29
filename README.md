@@ -15,7 +15,7 @@ App familiar para que los chicos aprendan a manejar su plata: la mensualidad sub
 
 ## Publicarla en Cloudflare (sin usar la terminal)
 
-1. En Cloudflare, entrá a **Workers & Pages → Create → Import a repository** y elegí este repo. Dejá los valores que propone y apagá **Enable Preview builds**, para que las versiones de prueba no usen los datos reales. La base ya está indicada en `wrangler.jsonc`; para publicar en otra cuenta, creá una base D1 ahí y cambiá su id en ese archivo.
+1. En Cloudflare, entrá a **Workers & Pages → Create → Import a repository** y elegí este repo. Dejá los valores que propone y apagá **Enable Preview builds**, para que las versiones de prueba no usen los datos reales. La base ya está indicada en `wrangler.jsonc`; para publicar en otra cuenta, creá una base D1 ahí, cambiá su id en ese archivo y borrá `MAIN_URL`.
 2. En el Worker creado, abrí **Settings → Variables and Secrets** y agregá un secreto llamado `SETUP_CODE` con un código largo inventado por vos.
 3. Abrí la dirección `…workers.dev` del Worker. La primera vez pide ese código y crea la cuenta del primer adulto.
 4. En **Familia**, creá un link de invitación para el otro adulto, que elige su propio usuario y clave, y agregá a los chicos. Después creá el **link de los chicos** y mandáselo.
@@ -24,9 +24,9 @@ App familiar para que los chicos aprendan a manejar su plata: la mensualidad sub
 
 La dirección `…workers.dev` incluye el nombre de la cuenta. Cloudflare Pages da una sin ese nombre, `<proyecto>.pages.dev`, y la carpeta `pages/` publica ahí la misma app con la misma base:
 
-1. En **Workers & Pages → Create application**, buscá abajo el enlace a **Pages** y elegí importar un repositorio de Git.
+1. Abrí [la creación de Pages con GitHub](https://dash.cloudflare.com/?to=/:account/pages/new/provider/github). El menú **Create application** del panel ya no la muestra: desde ahí se crea otro Worker.
 2. Elegí este repo y completá: **Project name** `jugandoalasfinanzas`, **Production branch** `main`, **Build command** `npm run build`, **Build output directory** `dist` y, en las opciones avanzadas, **Root directory** `pages`.
-3. Entrá por la dirección nueva y creá ahí los links: los de la anterior apuntan a la anterior.
+3. Poné la dirección nueva en `MAIN_URL`, en `wrangler.jsonc`: quien abra la de `workers.dev` pasa a la nueva, también con los links ya enviados. La sesión no pasa: hay que volver a entrar.
 
 Las versiones de prueba de Pages no tienen base, así que no tocan los datos reales. Para una dirección sin ningún agregado hace falta comprar un dominio, desde la pestaña **Domains** del Worker.
 
