@@ -17,7 +17,7 @@ export const STAGES = [
 ];
 
 export function stage(total) {
-  const i = STAGES.findLastIndex((s) => total >= s.from);
+  const i = STAGES.filter((s) => total >= s.from).length - 1;
   const next = STAGES[i + 1];
   return { i, name: STAGES[i].name, missing: next ? next.from - total : 0, pct: next ? ((total - STAGES[i].from) / (next.from - STAGES[i].from)) * 100 : 100 };
 }

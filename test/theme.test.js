@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 
 const read = (f) => readFileSync(new URL(`../public/${f}`, import.meta.url), 'utf8');
@@ -71,4 +71,9 @@ test('un valor raro o el almacenamiento bloqueado no rompen la app', () => {
   assert.equal(p.root.dataset.tema, undefined);
   p.pick('oscuro');
   assert.equal(p.root.dataset.tema, 'oscuro');
+});
+
+test('no usa funciones que faltan en navegadores de hace unos años', () => {
+  const files = readdirSync(new URL('../public/', import.meta.url)).filter((f) => f.endsWith('.js'));
+  for (const f of files) assert.doesNotMatch(read(f), /structuredClone\(|\.at\(|\.findLast(Index)?\(|Object\.(hasOwn|groupBy)\(|\.to(Sorted|Reversed|Spliced)\(/, f);
 });

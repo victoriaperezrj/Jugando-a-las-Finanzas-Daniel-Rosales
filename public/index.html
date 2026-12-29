@@ -31,7 +31,7 @@
       <p style="font-size:19px;color:#fff;font-weight:500">Tu presupuesto se ve afectado por tus acciones.</p>
       <p id="intro"></p>
     </div>
-    <div class="top"><div class="sync" id="sync"></div><div class="mode" id="mode"></div><details id="look"><summary aria-label="Modo claro u oscuro" title="Modo claro u oscuro"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z"/></svg></summary><fieldset><legend>Pantalla</legend><label><input type="radio" name="tema" value="auto">Automática<small>Como tu dispositivo</small></label><label><input type="radio" name="tema" value="claro">Clara</label><label><input type="radio" name="tema" value="oscuro">Oscura</label></fieldset></details><button type="button" id="logout" aria-label="Cerrar sesión"><span class="lg">Cerrar sesión</span><span class="sm">Salir</span></button></div>
+    <div class="top"><div class="sync" id="sync"></div><details id="look"><summary><span id="mode"></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg></summary><div class="menu"><fieldset><legend>Pantalla</legend><label><input type="radio" name="tema" value="auto">Automática<small>Como tu dispositivo</small></label><label><input type="radio" name="tema" value="claro">Clara</label><label><input type="radio" name="tema" value="oscuro">Oscura</label></fieldset><button type="button" id="logout">Cerrar sesión</button></div></details></div>
   </div>
   <nav class="sec" aria-label="Secciones"><a href="#tareas" id="navtareas">Tareas y estrellas</a><a href="#registrar" class="padres">Registrar</a><a href="#estado">Estado de cuenta</a><a href="#aprender">Aprendé finanzas</a><a href="#cronometro">Cronómetro</a><a href="#simulador">Simulador</a><a href="#movimientos">Movimientos</a><a href="#familia" class="padres">Familia</a><a href="#reglas">Reglas</a></nav>
 </header>
@@ -48,7 +48,7 @@
 <section id="tareas">
   <div class="wrap">
     <h2>Tareas y estrellas</h2>
-    <p class="mut">Cada tarea cumplida da estrellas: hacen crecer a la mascota y acercan la meta de la familia. Las estrellas no se cambian por plata.</p>
+    <p class="mut">Son para la mascota y la meta familiar, no se cambian por plata.</p>
     <div class="seg" data-kids="tk" style="max-width:420px;margin:14px 0" role="radiogroup" aria-label="Tareas de"></div>
     <div class="stars">
       <div class="stack">
@@ -98,7 +98,7 @@
   <div class="wrap grid2">
     <div>
       <h2>Registrar un premio o un costo</h2>
-      <p class="mut">Cada movimiento cuenta en el mes de su fecha y se liquida en la transferencia del mes siguiente. Si el mes queda en rojo, no hay transferencia y la deuda pasa al próximo. Si cargás algo de un mes ya transferido, la diferencia pasa a la transferencia siguiente.</p>
+      <p class="mut">Se suma o se resta en la transferencia del mes siguiente. Si queda en rojo, la deuda pasa al otro mes.</p>
       <p class="lab">Atajos rápidos (completan el formulario):</p>
       <div class="chips" id="chips"></div>
     </div>
@@ -145,7 +145,7 @@
 <section id="cronometro" class="needs-kids">
   <div class="wrap">
     <h2>Cronómetro del trabajo</h2>
-    <p class="mut">Cada peso de la mensualidad es tiempo de trabajo de tu familia. Prendé el cronómetro y mirá cuánto se tarda en juntar tu presupuesto.</p>
+    <p class="mut">¿Cuánto trabajo cuesta tu mensualidad? Prendelo y mirá.</p>
     <div class="cr">
       <div class="cbox">
         <div class="seg" data-kids="ck" style="margin-bottom:14px" role="radiogroup" aria-label="Presupuesto de"></div>
@@ -165,7 +165,7 @@
 <section id="simulador">
   <div class="wrap">
     <h2>Simulador: ¿cuánto crece tu ahorro?</h2>
-    <p class="mut">Compará guardar la plata en una alcancía contra invertirla, y mirá qué le hace la inflación. Las tasas y la inflación son ejemplos: cambialas por las del momento.</p>
+    <p class="mut">Compará guardar la plata en una alcancía con invertirla. Las tasas son ejemplos: cambialas por las del momento.</p>
     <div class="sim">
       <form id="sim">
         <label>Ahorro por mes ($)<input id="sa" type="number" min="0" step="1000" value="10000" inputmode="numeric"></label>
@@ -196,7 +196,7 @@
 <section id="familia" class="padres">
   <div class="wrap">
     <h2>Familia</h2>
-    <p class="mut">El link es el mismo para todos: cada persona pone su clave una vez y su celular la recuerda. Si alguien la olvida o pierde el celular, ponele otra desde acá: la anterior deja de servir.</p>
+    <p class="mut">El link es el mismo para todos y cada persona entra con su clave. Si alguien la olvida, ponele otra desde acá.</p>
     <div class="fam">
       <div class="stack">
         <div class="invite" id="fresh" role="status" hidden></div>

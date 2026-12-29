@@ -32,7 +32,6 @@ th{font-size:14px;color:var(--mut);font-weight:500}
 .pips i{width:16px;height:16px;border-radius:4px;background:var(--line)}
 .pips i.f{background:var(--k)}.pips i.h{background:linear-gradient(90deg,var(--k) 50%,var(--line) 50%)}
 .clock{margin-top:14px;padding:12px 14px;border:1px dashed var(--line);border-radius:10px;font-size:15px}
-.mode{display:inline-block;margin-top:6px;padding:4px 10px;border-radius:999px;background:#ffffff22;color:#fff;font-size:14px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 
 header{background:var(--azul);color:#fff;border-bottom:8px solid var(--oro)}
@@ -148,21 +147,26 @@ form label{display:grid;gap:4px;font-size:14px;color:var(--mut)}
 .cfg label{display:grid;gap:4px;font-size:14px;color:var(--mut);width:200px}
 
 /* Entrada: la camiseta arriba, con las mascotas paradas en la franja, y una hoja blanca con lo único que hay que hacer. */
-#gate{background:var(--azul);color:#fff;min-height:100vh;min-height:100dvh;display:grid;grid-template-rows:minmax(max-content,1fr) auto auto;padding-top:env(safe-area-inset-top)}
-#gatetitle{align-self:end;width:100%;max-width:480px;margin:0 auto;padding:32px 24px 26px;font-size:clamp(46px,15vw,68px);line-height:.95;text-align:center;overflow-wrap:anywhere;text-wrap:balance}
-.band{background:var(--oro);height:132px;padding-bottom:28px;display:flex;justify-content:center;align-items:flex-end;gap:14px;overflow:hidden}
-.band span{flex:none;animation:arrive .45s ease-out backwards;animation-delay:calc(var(--i)*55ms)}
-.band svg{display:block;shape-rendering:crispEdges}
+#gate{background:var(--azul);color:#fff;min-height:100vh;min-height:100dvh;display:grid;grid-template-rows:auto auto 1fr;padding-top:env(safe-area-inset-top)}
+#gatetitle{align-self:end;width:100%;margin:0 auto;padding:clamp(16px,4vh,48px) 16px 18px;font-size:clamp(26px,8.4vw,60px);line-height:1;text-align:center;overflow-wrap:anywhere;text-wrap:balance}
+/* Las que no entran enteras bajan de renglón y quedan fuera: nunca se ve una mascota cortada. */
+.band{background:var(--oro);height:100px;padding:16px 12px;display:flex;flex-wrap:wrap;justify-content:center;gap:60px 14px;overflow:hidden}
+.band span{flex:none;height:56px;animation:arrive .45s ease-out backwards;animation-delay:calc(var(--i)*55ms)}
+.band svg{display:block;width:56px;height:56px;shape-rendering:crispEdges}
 @keyframes arrive{0%{transform:translateY(130%)}70%{transform:translateY(-10px)}}
-#gateform{color:var(--ink);background:var(--bg);border:0;border-radius:28px 28px 0 0;margin-top:-28px;padding:28px max(24px,calc(50vw - 216px)) calc(28px + env(safe-area-inset-bottom));display:grid;gap:14px;position:relative}
+#gateform{color:var(--ink);background:var(--bg);border:0;border-radius:28px 28px 0 0;margin-top:-28px;padding:24px max(20px,calc(50vw - 200px)) calc(24px + env(safe-area-inset-bottom));display:grid;gap:12px;align-content:start;position:relative}
 #gate p{margin:0}
 #gate label{color:var(--ink);font-size:17px;font-weight:600;gap:10px}
 #gate .check{font-weight:500;font-size:16px}
-#gate .pin{min-height:64px;border-width:2px;border-radius:14px;font-size:24px!important;text-align:center}
-#gate button{min-height:58px;border-radius:14px;font-size:18px}
+#gate .pin{min-height:52px;border-width:2px;border-radius:12px;font-size:20px!important}
+#gate button{min-height:52px;border-radius:12px;font-size:17px}
+.peek{position:relative;display:block}.peek input{padding-right:92px}
+.peek input::-ms-reveal{display:none}
+#gate #peek{position:absolute;right:4px;top:4px;min-height:44px;min-width:64px;padding:0 12px;border:0;background:transparent;color:var(--link);font-size:16px}
 #gerr{background:var(--dn);color:var(--ondn);padding:12px 14px;border-radius:10px;font-weight:500}
 #gerr:empty{display:none}
-@media (max-height:480px){.band{height:92px}.band svg{width:52px;height:52px}#gatetitle{padding:16px 24px 12px;font-size:36px}}
+@media (max-height:480px){#gatetitle{padding:12px 16px 10px;font-size:26px}.band{height:86px;padding-top:12px}}
+@media (min-width:761px) and (min-height:600px){#gate{grid-template-rows:minmax(max-content,1fr) auto minmax(max-content,1.3fr)}}
 
 /* Panel azul: el saludo y el número que importa */
 .hero{--ink:#fff;--mut:#d3dcff;--line:#ffffff3d;--zone:#ffffff1f;color:#fff;background:var(--azul);border-radius:24px;padding:24px;display:grid;gap:12px}
@@ -197,20 +201,22 @@ form label{display:grid;gap:4px;font-size:14px;color:var(--mut)}
 
 /* Agregados de esta versión */
 .top{display:flex;flex-direction:column;align-items:flex-end;gap:8px}
-.top button{background:transparent;color:#fff;border-color:#ffffff80}
 .inbox{margin-top:28px;border:2px solid var(--link);border-radius:12px;padding:20px;display:grid;gap:10px}
 /* Los controles quedan siempre a la derecha: ahí se abre el panel. */
 .hd>div:first-child{flex:1 1 360px}
-#look{position:relative}
-#look summary{list-style:none;cursor:pointer;display:grid;place-items:center;width:44px;height:44px;border:1px solid #ffffff80;border-radius:8px}
+#look{position:relative;min-width:0}
+#look summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:4px;min-height:44px;padding:4px 8px 4px 14px;border:1px solid #ffffff80;border-radius:99px;font-size:15px;font-weight:600}
 #look summary::-webkit-details-marker{display:none}
-#look svg{width:22px;height:22px;fill:none;stroke:#fff;stroke-width:2}#look path{fill:#fff;stroke:none}
-#look fieldset{position:absolute;right:0;top:calc(100% + 8px);z-index:50;width:220px;margin:0;padding:8px;border:1px solid var(--mut);border-radius:14px;background:var(--bg);color:var(--ink);box-shadow:0 8px 24px #0005}
-#look legend{float:left;width:100%;padding:6px 8px;font-size:14px;color:var(--mut)}
-#look label{clear:both;display:grid;grid-template-columns:auto 1fr;align-items:center;gap:0 10px;min-height:48px;padding:6px 8px;border-radius:8px;font-size:16px;font-weight:500;color:var(--ink);cursor:pointer}
-#look input{width:20px;height:20px;min-height:0;margin:0;accent-color:var(--link)}
-#look small{grid-column:2;color:var(--mut);font-size:13px;font-weight:400}
-header :focus-visible{outline-color:#fff}#look fieldset :focus-visible{outline-color:var(--link)}
+#mode{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#look svg{flex:none;width:20px;height:20px;fill:none;stroke:#fff;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round}
+.menu{position:absolute;right:0;top:calc(100% + 8px);z-index:50;width:232px;padding:8px;border:1px solid var(--mut);border-radius:16px;background:var(--bg);color:var(--ink);box-shadow:0 8px 24px #0005}
+.menu fieldset{margin:0;padding:0;border:0}
+.menu legend{padding:6px 8px;font-size:14px;color:var(--mut)}
+.menu label{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:0 10px;min-height:48px;padding:6px 8px;border-radius:8px;font-size:16px;font-weight:500;color:var(--ink);cursor:pointer}
+.menu input{width:20px;height:20px;min-height:0;margin:0;accent-color:var(--link)}
+.menu small{grid-column:2;color:var(--mut);font-size:13px;font-weight:400}
+.menu button{width:100%;margin-top:6px}
+header :focus-visible{outline-color:#fff}.menu :focus-visible{outline-color:var(--link)}
 .inbox h2{margin:0}
 .rowbox{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg)}
 .rowbox .acts{display:flex;flex-wrap:wrap;gap:8px}
@@ -239,6 +245,7 @@ header :focus-visible{outline-color:#fff}#look fieldset :focus-visible{outline-c
 .sprite{flex:none;width:128px;height:128px;display:grid;place-items:center;background:var(--zone);border-radius:12px}
 .sprite svg{width:108px;height:108px;shape-rendering:crispEdges}
 .nopet{font-size:56px}
+.more summary{min-height:44px;display:flex;align-items:center;cursor:pointer;color:var(--mut);font-size:15px}.more summary::before{content:"▸";margin-right:8px}.more[open] summary::before{content:"▾"}.more button{margin-top:12px}
 .hop svg{animation:hop .5s ease-out 2}
 @keyframes hop{50%{transform:translateY(-14px)}}
 .bubble{background:var(--zone);border-radius:10px;padding:8px 12px;font-size:15px}
@@ -422,16 +429,15 @@ body.locked{overflow:hidden}
   .narrow{display:block}
   #app{padding-bottom:calc(76px + env(safe-area-inset-bottom))}
   .wrap{padding-left:max(16px,env(safe-area-inset-left));padding-right:max(16px,env(safe-area-inset-right))}
-  section{padding:22px 0;border-top:0}
+  section{border-top:0}
   section.on~section.on{border-top:1px solid var(--line)}
   header{padding-top:env(safe-area-inset-top);position:sticky;top:0;z-index:20}
   .hd{padding:10px 16px;flex-wrap:nowrap;align-items:center;gap:10px}
-  .hd h1{font-size:21px}
+  .hd h1{font-size:clamp(18px,5.4vw,22px)}
   header{border-bottom-width:5px}
-  .hd>div:first-child{flex:1 1 40%;min-width:min-content}
+  .hd>div:first-child{flex:1 0 auto}
   .top{flex-direction:row;align-items:center;flex:0 1 auto;min-width:0}
-  .top .mode{margin:0;min-width:0;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .top button{flex:none;min-height:40px;padding:6px 12px;font-size:14px;white-space:nowrap}
+  .hd h1{white-space:nowrap}
   #sync:not(.off){display:none}
   #sync.off{position:fixed;left:0;right:0;bottom:calc(64px + env(safe-area-inset-bottom));z-index:30;padding:8px 16px;background:var(--dn);color:var(--ondn);text-align:center}
   .tabs{position:fixed;left:0;right:0;bottom:0;z-index:40;display:flex;background:var(--bg);border-top:1px solid var(--line);padding:0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
@@ -446,9 +452,16 @@ body.locked{overflow:hidden}
   #toast{bottom:calc(112px + env(safe-area-inset-bottom));width:max-content}
   #hello{margin-top:16px}
   .kids{padding:16px 0 22px}
-  .petbox,.goal{padding:16px}
-  .sprite{width:104px;height:104px}.sprite svg{width:92px;height:92px}
-  .task{min-height:124px}
+  .petbox,.goal,.hero{padding:16px}
+  .hero h2{font-size:32px}
+  .sprite{width:84px;height:84px}.sprite svg{width:74px;height:74px}
+  .petbox{gap:6px}.petbox .big{font-size:30px;margin:0 0 4px}
+  /* Primero la mascota, después las tareas de hoy y al final la meta */
+  .stars{display:grid;gap:14px}.stars>.stack{display:contents}#goal{order:3}#today{order:2}
+  .task{min-height:104px}
+  .trio li{padding:10px 2px}
+  .brk .usd{display:block}
+  section{padding:16px 0}
   .opts button{min-height:52px}
   .small{min-height:44px}
   .narrow details{border:1px solid var(--line);border-radius:12px;margin-top:8px;padding:0 14px}

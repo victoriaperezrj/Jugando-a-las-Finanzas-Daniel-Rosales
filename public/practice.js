@@ -2,7 +2,7 @@
 // No dan plata, así que pueden viajar al navegador. Las preguntas de examen son otras y viven en src/quiz.js.
 import { LESSONS, MODULES } from './lessons.js';
 
-const op = (q, right, ...rest) => ({ q, options: [right, ...rest.slice(0, -1)], right, why: rest.at(-1) });
+const op = (q, right, ...rest) => ({ q, options: [right, ...rest.slice(0, -1)], right, why: rest[rest.length - 1] });
 const vf = (q, right, why) => ({ q, options: ['Verdadero', 'Falso'], right: right ? 'Verdadero' : 'Falso', why, fixed: true });
 const num = (q, right, why, unit = '$') => ({ q, right: String(right), why, unit });
 const pesos = (n) => `$${String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '.')}`;
@@ -253,7 +253,7 @@ export function exercise(id) {
   const m = /^([a-z0-9]+):(~?)(\d{1,6})$/.exec(String(id));
   if (!m) return null;
   const [, concept, made, n] = m;
-  if (!Object.hasOwn(BANK, concept)) return null;
+  if (!Object.keys(BANK).includes(concept)) return null;
   const item = made ? MAKE[concept]?.(+n % 97, Math.floor(+n / 97)) : BANK[concept][+n];
   return item ? { id, concept, ...item } : null;
 }
