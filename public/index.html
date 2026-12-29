@@ -7,6 +7,8 @@
 <title>Jugando a las finanzas</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231240e0'/%3E%3Cpath d='M7 23v-5h4v5zm7 0V13h4v10zm7 0V8h4v15z' fill='%23ffe600'/%3E%3C/svg%3E">
 <meta name="theme-color" content="#0a2a9e">
+<meta name="color-scheme" content="light dark">
+<script src="theme.js"></script>
 <meta name="apple-mobile-web-app-title" content="Finanzas">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
@@ -29,7 +31,7 @@
       <p style="font-size:19px;color:#fff;font-weight:500">Tu presupuesto se ve afectado por tus acciones.</p>
       <p id="intro"></p>
     </div>
-    <div class="top"><div class="sync" id="sync"></div><div class="mode" id="mode"></div><button type="button" id="logout" aria-label="Cerrar sesión"><span class="lg">Cerrar sesión</span><span class="sm">Salir</span></button></div>
+    <div class="top"><div class="sync" id="sync"></div><div class="mode" id="mode"></div><details id="look"><summary aria-label="Modo claro u oscuro" title="Modo claro u oscuro"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z"/></svg></summary><fieldset><legend>Pantalla</legend><label><input type="radio" name="tema" value="auto">Automática<small>Como tu dispositivo</small></label><label><input type="radio" name="tema" value="claro">Clara</label><label><input type="radio" name="tema" value="oscuro">Oscura</label></fieldset></details><button type="button" id="logout" aria-label="Cerrar sesión"><span class="lg">Cerrar sesión</span><span class="sm">Salir</span></button></div>
   </div>
   <nav class="sec" aria-label="Secciones"><a href="#tareas" id="navtareas">Tareas y estrellas</a><a href="#registrar" class="padres">Registrar</a><a href="#estado">Estado de cuenta</a><a href="#aprender">Aprendé finanzas</a><a href="#cronometro">Cronómetro</a><a href="#simulador">Simulador</a><a href="#movimientos">Movimientos</a><a href="#familia" class="padres">Familia</a><a href="#reglas">Reglas</a></nav>
 </header>
@@ -202,7 +204,7 @@
       </div>
       <form id="userf" autocomplete="off">
         <h3 style="font-size:20px" id="userft">Agregar persona</h3>
-        <div class="seg" id="roleseg" role="radiogroup" aria-label="Tipo de persona" style="--k:var(--co)">
+        <div class="seg" id="roleseg" role="radiogroup" aria-label="Tipo de persona" style="--k:var(--link)">
           <label><input type="radio" name="role" value="kid" checked><span>Hijo o hija</span></label>
           <label><input type="radio" name="role" value="parent"><span>Adulto</span></label>
         </div>

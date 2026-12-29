@@ -58,5 +58,6 @@
 - **La entrada es igual para cualquiera**: no saluda ni nombra a nadie. Clave, Entrar y adentro, sin pantallas en el medio. El saludo aparece recién con la sesión abierta.
 - **Es una camiseta**: azul, una franja dorada donde están paradas las mascotas y una hoja blanca con lo único que hay que hacer. Azul y oro se repiten en el encabezado y en los paneles de saludo.
 - **Cada inicio tiene un número que manda.** Los adultos ven la próxima transferencia; los chicos, su racha, sus estrellas y los temas que ya saben. Lo que se hace más seguido va elevado en el centro de la barra: registrar para los adultos, aprender para los chicos.
+- **Claro u oscuro sigue al celular** y se puede fijar a mano desde el encabezado; la elección queda en ese dispositivo. `theme.js` corre antes que los estilos para que no parpadee al abrir, y en automático no interviene: lo resuelve el CSS.
 - **La mascota se elige adentro**, en el mismo panel del saludo, la primera vez.
 - **"Para arrancar"** les muestra a los adultos qué falta (chicos, claves, tareas) y desaparece cuando está todo.

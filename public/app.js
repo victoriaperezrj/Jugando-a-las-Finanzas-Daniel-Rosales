@@ -1078,7 +1078,7 @@ function simulate() {
   $('#sres').innerHTML = `<div class="lab" style="margin:0">Después de ${n === 1 ? '1 mes' : `${n} meses`} tendrías</div><div class="big">${fmt(s)}</div><div class="usd" style="font-size:18px">${U(s)} al dólar de referencia</div>
    <div class="brk"><span>Lo que pusiste vos</span><span>${fmt(put)}</span><span>Lo que ganó por intereses</span><span class="up">${sg(s - put)}</span></div>
    <div class="sb" role="img" aria-label="Crecimiento del ahorro mes a mes">${points.map((p, i) => `<div title="Mes ${i + 1}: ${fmt(p.s)}"><span class="g" style="height:${((p.s - p.put) / top) * 100}%"></span><span class="a" style="height:${(p.put / top) * 100}%"></span></div>`).join('')}</div>
-   <div class="leg"><span><i style="background:var(--co);opacity:.4"></i>Lo que pusiste</span><span><i style="background:var(--up)"></i>Intereses</span></div>
+   <div class="leg"><span><i style="background:var(--link);opacity:.4"></i>Lo que pusiste</span><span><i style="background:var(--up)"></i>Intereses</span></div>
    <div class="lesson">En una alcancía tendrías ${fmt(put)}, pero como los precios subieron, esos pesos compran lo que antes compraban ${fmt(boxReal)}. Invertido, tus ${fmt(s)} compran lo que antes compraban ${fmt(invReal)}.<br>${verdict}</div>`;
 }
 
