@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { app, family, legacyDb, PARENT, PERSON } from './helpers.js';
-import { cleanCode, codeInLink, isCode, isEasy, linkFor, suggestCode } from '../public/code.js';
+import { cleanCode, codeInLink, isCode, isEasy, suggestCode } from '../public/code.js';
 
 const DAY = 86_400_000;
 const enter = (call, code, more, headers) => call('POST', '/api/login', { code, ...more }, headers);
@@ -47,8 +47,8 @@ test('otro adulto maneja a la familia y su propia clave, pero no la cuenta que a
   assert.equal((await parent('PUT', `/api/users/${id}`, { name: 'Otro', code: '700803' })).status, 200);
 });
 
-test('el link lleva cualquier clave y la recupera igual', () => {
-  for (const code of ['2664000000', 'mi perro toto', 'ñandú!', '100% #1 & más=', '🦊🐼🐶🐱']) assert.equal(codeInLink(new URL(linkFor('https://x.test', code)).hash), code);
+test('los links que se mandaron antes todavía dejan la clave escrita', () => {
+  for (const code of ['2664000000', 'mi perro toto', 'ñandú!', '100% #1 & más=', '🦊🐼🐶🐱']) assert.equal(codeInLink(`#clave=${encodeURIComponent(code)}`), code);
   assert.equal(codeInLink('#numero=700200'), '700200');
   for (const bad of ['', '#', '#clave=', '#tareas', '#clave=%E0%A4%A']) assert.equal(codeInLink(bad), '');
 });
@@ -178,19 +178,17 @@ test('la sesión se renueva con el uso y vence si no se usa', async () => {
   assert.equal((await k('GET', '/api/state')).status, 401);
 });
 
-test('abrir el link de otra persona con una sesión abierta pregunta antes de cambiar', async () => {
+test('entrar con otra clave cambia de persona y cierra la sesión anterior', async () => {
   const { client, parent, kids } = await family();
   assert.equal((await enter(parent, PARENT.code)).status, 200);
-  const ask = await enter(parent, kids[0].code);
-  assert.deepEqual([ask.status, ask.body.name], [409, 'Uno']);
-  assert.equal((await parent('GET', '/api/state')).body.me.role, 'parent');
-  const { set } = await enter(parent, kids[0].code, { switch: true });
+  const { set } = await enter(parent, kids[0].code);
   assert.ok(set);
   assert.equal((await parent('GET', '/api/state')).body.me.name, 'Uno');
   assert.equal((await enter(kids[1].call, BAD)).status, 401);
   assert.equal((await kids[1].call('GET', '/api/state')).status, 200);
-  assert.deepEqual((await kids[1].call('GET', '/api/session')).body, { state: 'signed-in', name: 'Dos', role: 'kid' });
-  assert.ok(!('name' in (await client()('GET', '/api/session')).body));
+  // La pantalla de entrada es igual para cualquiera: no dice de quién es la sesión.
+  assert.deepEqual((await kids[1].call('GET', '/api/session')).body, { state: 'signed-in' });
+  assert.deepEqual(Object.keys((await client()('GET', '/api/session')).body).sort(), ['canSetup', 'state']);
 });
 
 test('se puede cambiar el nombre sin tocar la clave', async () => {

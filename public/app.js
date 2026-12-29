@@ -7,7 +7,7 @@ import { ICON, TIPS, CONCEPTS, exercise, lessonFor, levelOf, reviewFor, titleOf 
 import { hideFull, startLesson } from './lesson.js';
 import { celebrate, primeAudio } from './party.js';
 import { songUrls } from './song.js';
-import { cleanCode, codeInLink, linkFor, suggestCode } from './code.js';
+import { cleanCode, codeInLink, suggestCode } from './code.js';
 
 const POLL_MS = 30_000;
 const COLORS = ['var(--ca)', 'var(--fe)', 'var(--up)', 'var(--dn)'];
@@ -105,23 +105,16 @@ async function refresh() {
 }
 
 // ---------- Entrada ----------
-/** El link que se le manda a cada persona ya trae su clave: al abrirlo entra directo. */
+// El link es uno solo para todos. Los que se mandaron antes traían la clave: ahora solo la dejan escrita.
 const linkCode = () => codeInLink(location.hash);
 const dropHash = () => history.replaceState(null, '', location.pathname);
 
-// La franja: sin nadie en particular desfilan todas las mascotas; con una elegida, queda sola y más grande.
-function renderBand(species) {
-  const band = $('#band');
-  if (band.dataset.of === (species ?? 'todas')) return;
-  band.dataset.of = species ?? 'todas';
-  band.innerHTML = (species ? [species] : SPECIES).map((s, i) => `<span style="--i:${i}">${petSvg(s, 1, species ? 104 : 68)}</span>`).join('');
-}
+$('#band').innerHTML = SPECIES.map((s, i) => `<span style="--i:${i}">${petSvg(s, 1, 68)}</span>`).join('');
 
-const gateHtml = (mode, title, html, species) => {
+const gateHtml = (mode, title, html) => {
   $('#gateform').dataset.mode = mode;
   $('#gatetitle').textContent = title;
   $('#gateform').innerHTML = html;
-  renderBand(species);
   scrollTo(0, 0);
 };
 const BRAND = 'Jugando a las finanzas';
@@ -131,13 +124,10 @@ const waitText = (seconds) => (seconds ? ` Faltan ${seconds < 90 ? `${seconds} s
 const failText = (e) => e.message + waitText(e.data?.retryInSeconds);
 const CODE_HINT = 'La que quieras: números, letras o las dos cosas, tan larga como quieras. Un teléfono o un cumpleaños sirven, pero los conoce toda la familia.';
 
-let otherCode = ''; // clave de un link que se abrió con la sesión de otra persona
-
 async function showGate() {
   hideFull();
   S = null;
   fresh = null;
-  otherCode = '';
   lastRaw = '';
   exam = null;
   examResult = null;
@@ -153,35 +143,11 @@ async function showGate() {
   }
   if (s.state === 'setup') return showSetup(s.canSetup);
   const code = linkCode();
-  if (code) {
-    try {
-      await api('POST', 'login', { code });
-    } catch (e) {
-      if (e.status !== 409 && e.status !== 401 && e.status !== 429) return showRetry(e.message); // el link queda para reintentar
-      dropHash();
-      if (e.status === 409) return showSwitch(s.name, e.data.name, code);
-      if (s.state === 'signed-out') return showLogin(failText(e));
-      toast('Ese link ya no sirve: la clave cambió.', true);
-    }
-    dropHash();
-    return enter();
-  }
-  return s.state === 'signed-in' ? enter() : showLogin();
+  if (code) dropHash();
+  return s.state === 'signed-in' ? enter() : showLogin(code);
 }
 
 const showRetry = (text) => gateHtml('', BRAND, `${errorLine(text)}<button type="button" class="pri" id="retry">Reintentar</button>`);
-
-function showSwitch(current, name, code) {
-  otherCode = code;
-  gateHtml(
-    '',
-    `Este link es de ${name}`,
-    `<p>En este dispositivo está abierta la cuenta de <b>${esc(current)}</b>.</p>
-     <p class="mut">Si ${esc(name)} juega en otro celular, mandale el link: sirve igual aunque lo hayas abierto acá.</p>
-     <button type="button" class="pri" id="stay">Seguir como ${esc(current)}</button>
-     <button type="button" id="switch">Entrar como ${esc(name)}</button>`,
-  );
-}
 
 function showSetup(ready) {
   if (!ready) return gateHtml('', 'Falta un paso', '<p>Cargá el secreto <b>SETUP_CODE</b> en la configuración del Worker en Cloudflare y volvé a abrir esta página. Es el código que habilita la primera cuenta.</p><button type="button" id="retry">Ya lo cargué</button>');
@@ -199,18 +165,19 @@ function showSetup(ready) {
   $('#gateform input').focus();
 }
 
-function showLogin(error = '') {
+function showLogin(code) {
   gateHtml(
     'login',
     BRAND,
     `<label>Tu clave${codeInput('required')}</label>
-     ${errorLine(error)}<button class="pri" type="submit">Entrar</button>
-     <p class="mut small-t">Te la da un adulto de tu familia. La ponés una vez y este dispositivo te recuerda.</p>`,
+     ${errorLine()}<button class="pri" type="submit">Entrar</button>
+     <p class="mut small-t">La ponés una sola vez: este dispositivo te recuerda. ¿No tenés clave? Te la da un adulto de tu familia.</p>`,
   );
+  $('#gateform input').value = code;
   $('#gateform input').focus();
 }
 
-async function enter(isNew) {
+async function enter() {
   curMod = null;
   editing = null;
   editingTask = null;
@@ -224,8 +191,7 @@ async function enter(isNew) {
     if (!$('#gateform').querySelector('[type=submit]:enabled, #retry')) showRetry('Sin conexión. Revisá internet y probá de nuevo.');
     return;
   }
-  if (isNew) return endWelcome(); // acaba de elegir su clave
-  return welcomed() ? openApp() : showWelcome();
+  openApp();
 }
 
 function openApp() {
@@ -238,67 +204,8 @@ function openApp() {
   scrollTo(0, 0);
 }
 
-// ---------- Bienvenida: una vez por persona en cada dispositivo ----------
-const greeted = new Set(); // por si el navegador no deja guardar
-function welcomed() {
-  try {
-    return greeted.has(S.me.id) || !!localStorage.getItem(`hola-${S.me.id}`);
-  } catch {
-    return greeted.has(S.me.id);
-  }
-}
-
-function endWelcome() {
-  greeted.add(S.me.id);
-  try {
-    localStorage.setItem(`hola-${S.me.id}`, '1');
-  } catch {}
-  openApp();
-}
-
 const listNames = (people) => new Intl.ListFormat('es').format(people.map((p) => p.name));
-const installTip = () =>
-  navigator.standalone === true || matchMedia('(display-mode: standalone)').matches ? '' : '<p class="mut small-t">Para tenerla a mano, abrí el menú del navegador y elegí “Agregar a inicio”.</p>';
-
-function showWelcome() {
-  $('#app').hidden = true;
-  $('#gate').hidden = false;
-  if (!isParent()) {
-    const species = S.stars.pets[0]?.species;
-    return species ? showPlan(species) : showChoosePet();
-  }
-  gateHtml(
-    'mycode',
-    `¡Hola, ${S.me.name}!`,
-    `<p>${S.kids.length ? `Desde acá seguís la mensualidad, las tareas y los exámenes de ${esc(listNames(S.kids))}.` : 'Desde acá vas a seguir la mensualidad, las tareas y los exámenes de los chicos.'}</p>
-     <label>Poné una clave que sepas solo vos (opcional)${codeInput()}</label>
-     <p class="mut small-t">La que quieras, con números o letras. Reemplaza a la que te dieron.</p>
-     ${errorLine()}<button class="pri" type="submit">Guardar mi clave y entrar</button><button type="button" id="welcomeend">Seguir con la que tengo</button>${installTip()}`,
-  );
-}
-
-function showChoosePet() {
-  gateHtml(
-    '',
-    `¡Hola, ${S.me.name}!`,
-    `<p>Elegí quién te acompaña en el juego.</p>
-     <div class="species">${SPECIES.map((s) => `<button type="button" data-first="${s}">${petSvg(s, 1, 64)}<span>${petName(s)}</span></button>`).join('')}</div>${errorLine()}`,
-  );
-}
-
-function showPlan(species) {
-  gateHtml(
-    '',
-    `¡Hola, ${S.me.name}!`,
-    `<ul class="plan">
-       <li><span>⭐</span><p>Hacé tus tareas y sumá estrellas. Con ellas crece tu mascota.</p></li>
-       <li><span>💰</span><p>Mirá cuánto te toca el próximo mes y qué lo hizo subir o bajar.</p></li>
-       <li><span>📚</span><p>Hacé una lección cortita por día y no cortes la racha.</p></li>
-     </ul>
-     <button type="button" class="pri" id="welcomeend">Empezar a jugar</button>${installTip()}`,
-    species,
-  );
-}
+if (navigator.standalone || matchMedia('(display-mode: standalone)').matches) $('#install').remove();
 
 $('#gateform').addEventListener('submit', async (e) => {
   e.preventDefault();
@@ -307,14 +214,8 @@ $('#gateform').addEventListener('submit', async (e) => {
   btn.disabled = true;
   try {
     const { adult, ...body } = Object.fromEntries(new FormData(f));
-    if (f.dataset.mode === 'mycode') {
-      if (!body.code.trim()) return endWelcome();
-      await api('PUT', `users/${S.me.id}`, { name: S.me.name, code: body.code });
-      endWelcome();
-      return toast('Listo. Desde ahora entrás con esa clave.');
-    }
     await api('POST', f.dataset.mode, adult ? { ...body, adult: true } : body);
-    await enter(f.dataset.mode === 'setup');
+    await enter();
   } catch (err) {
     $('#gerr').textContent = failText(err);
     btn.disabled = false;
@@ -376,6 +277,7 @@ function render() {
   $$('.needs-kids').forEach((x) => (x.hidden = !S.kids.length));
   renderPickers();
   renderTick();
+  renderHello();
   renderSteps();
   renderInbox();
   renderLearnSum();
@@ -395,31 +297,44 @@ function render() {
 }
 
 // En el celular se ve una sección por vez, con una barra abajo. En pantallas grandes se ve todo junto.
+// La del medio es la acción principal y va elevada.
+const TAB_ICONS = {
+  home: 'M3 11.5 12 4l9 7.5M5.5 10v10h13V10M10 20v-5h4v5',
+  star: 'm12 3.5 2.6 5.4 5.9.8-4.3 4.1 1 5.9-5.2-2.8-5.2 2.8 1-5.9-4.3-4.1 5.9-.8z',
+  plus: 'M12 5v14M5 12h14',
+  book: 'M12 6.5c-2-1.5-5-2-9-2V18c4 0 7 .5 9 2 2-1.5 5-2 9-2V4.5c-4 0-7 .5-9 2zM12 6.5V20',
+  people: 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6M16 4.3a3.5 3.5 0 0 1 0 6.5M18.2 14.4c2 .9 3.3 2.9 3.3 5.6',
+  wallet: 'M18 9V5.5H6a2 2 0 0 0 0 3.5h14.5v11H6a2 2 0 0 1-2-2V7.3M16.5 14.5h.01',
+  play: 'M7 8h10a5 5 0 0 1 4.6 7l-.6 1.4a2.4 2.4 0 0 1-4 .7L15.5 15h-7L7 17.1a2.4 2.4 0 0 1-4-.7L2.4 15A5 5 0 0 1 7 8zM8 10v3M6.5 11.5h3M16 11.5h.01',
+  rules: 'M6 5h12v15.5H6zM9 3.5h6v3H9zM9.5 11h5M9.5 15h5',
+};
+const icon = (name) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${TAB_ICONS[name]}"/></svg>`;
+const HOME = { kid: 'aprender', parent: 'plata' };
 const TABS = {
   kid: [
-    ['aprender', '📚', 'Aprender'],
-    ['tareas', '⭐', 'Hoy'],
-    ['plata', '💰', 'Mi plata', 'estado', 'movimientos'],
-    ['cronometro', '🎮', 'Jugar', 'simulador'],
-    ['reglas', '📋', 'Reglas', 'pie'],
+    ['tareas', 'star', 'Hoy'],
+    ['plata', 'wallet', 'Mi plata', 'estado', 'movimientos'],
+    ['aprender', 'book', 'Aprender'],
+    ['cronometro', 'play', 'Jugar', 'simulador'],
+    ['reglas', 'rules', 'Reglas', 'pie'],
   ],
   parent: [
-    ['plata', '🏠', 'Resumen', 'estado'],
-    ['tareas', '⭐', 'Tareas'],
-    ['registrar', '✍️', 'Registrar', 'movimientos'],
-    ['aprender', '📚', 'Aprender', 'cronometro', 'simulador'],
-    ['familia', '👪', 'Familia', 'reglas', 'pie'],
+    ['plata', 'home', 'Resumen', 'estado'],
+    ['tareas', 'star', 'Tareas'],
+    ['registrar', 'plus', 'Registrar', 'movimientos'],
+    ['aprender', 'book', 'Aprender', 'cronometro', 'simulador'],
+    ['familia', 'people', 'Familia', 'reglas', 'pie'],
   ],
 };
 const sectionsOf = ([first, , , ...rest]) => [first, ...rest];
 
 function renderTabs() {
   const list = TABS[S.me.role].filter((t) => !$(`#${t[0]}`).hidden);
-  if (!list.some((t) => t[0] === tab)) tab = list[0][0];
+  if (!list.some((t) => t[0] === tab)) tab = HOME[S.me.role];
   const open = sectionsOf(list.find((t) => t[0] === tab));
   const pending = isParent() && S.attempts.some((a) => a.status === 'pending');
   $$('main > *, #pie').forEach((x) => x.classList.toggle('on', open.includes(x.id)));
-  $('#tabs').innerHTML = list.map(([id, icon, label]) => `<a href="#${id}"${id === tab ? ' aria-current="page"' : ''}><span aria-hidden="true">${icon}</span>${label}${id === 'plata' && pending ? '<i title="Hay exámenes para confirmar"></i>' : ''}</a>`).join('');
+  $('#tabs').innerHTML = list.map(([id, pic, label], i) => `<a href="#${id}"${id === tab ? ' aria-current="page"' : ''}${list.length === 5 && i === 2 ? ' class="mid"' : ''}><span>${icon(pic)}</span>${label}${id === 'plata' && pending ? '<i title="Hay exámenes para confirmar"></i>' : ''}</a>`).join('');
 }
 
 /** Abre la sección que nombra la dirección (#aprender). Así también funciona el botón Atrás del celular. */
@@ -467,6 +382,18 @@ function renderTick() {
 }
 
 /** Lo que falta para arrancar. Desaparece solo cuando está todo. */
+/** Inicio de los adultos: saludo, lo próximo que hay que transferir y los dos accesos que no están en la barra. */
+function renderHello() {
+  if (!isParent()) return;
+  const month = Math.min(12, ...S.kids.map((k) => nextFor(k.id)));
+  const due = S.kids.filter((k) => nextFor(k.id) === month);
+  const money =
+    S.kids.length && month < 12
+      ? `<p>Próxima transferencia, ${day(month)}</p><div class="big">${fmt(due.reduce((a, k) => a + nextAmount(k.id), 0))}</div><p>${due.length > 1 ? 'Entre' : 'Para'} ${esc(listNames(due))}.</p>`
+      : '<p>Acá vas a ver la mensualidad de los chicos y cómo vienen aprendiendo.</p>';
+  $('#hello').innerHTML = `<h2>¡Hola, ${esc(S.me.name)}!</h2>${money}<div class="acts"><button type="button" class="pri" id="applink">Compartir la app</button><button type="button" data-uedit="${S.me.id}">Cambiar mi clave</button></div>`;
+}
+
 function renderSteps() {
   if (!isParent()) return;
   const pending = S.people.filter((p) => !p.code);
@@ -475,9 +402,10 @@ function renderSteps() {
     [!pending.length, pending.length ? `Ponerle una clave a ${esc(listNames(pending))} para que pueda${pending.length > 1 ? 'n' : ''} entrar` : 'Todos tienen su clave', '<a href="#familia" class="btn small">Poner claves</a>'],
     [S.stars.tasks.length > 0, 'Cargar las tareas que dan estrellas', S.kids.length ? '<a href="#tareas" class="btn small">Ver tareas</a>' : ''],
   ];
-  const missing = steps.some(([done]) => !done);
+  const ready = steps.filter(([done]) => done).length;
+  const missing = ready < steps.length;
   $('#steps').hidden = !missing;
-  if (missing) $('#steps').innerHTML = `<h2>Para arrancar</h2><ul class="todo">${steps.map(([done, text, action]) => `<li class="${done ? 'ok' : ''}"><i aria-hidden="true">${done ? '✓' : ''}</i><span>${text}${done ? '<span class="sr"> (listo)</span>' : ''}</span>${done ? '' : action}</li>`).join('')}</ul>`;
+  if (missing) $('#steps').innerHTML = `<h2>Para arrancar</h2><div class="meter"><div class="track"><b style="width:${(ready / steps.length) * 100}%"></b></div><span>${ready} de ${steps.length}</span></div><ul class="todo">${steps.map(([done, text, action]) => `<li class="${done ? 'ok' : ''}"><i aria-hidden="true">${done ? '✓' : ''}</i><span>${text}${done ? '<span class="sr"> (listo)</span>' : ''}</span>${done ? '' : action}</li>`).join('')}</ul>`;
 }
 
 function renderInbox() {
@@ -547,9 +475,9 @@ function renderKids() {
       const sum = (l) => l.reduce((a, b) => a + b, 0);
       const pay = isParent() && i < 12 && i <= next() ? `<button type="button" class="pri pay" data-pay="${i}" data-kid="${k.id}" data-amount="${amount}">Marcar como transferida (${fmt(amount)})</button>` : '';
       return `<article class="kid" style="--k:${color(k)}">
-      <h3>${esc(k.name)}</h3>
+      <div class="khd"><h3>${esc(k.name)}</h3>
       <div class="lab">${head}</div>
-      <div class="big">${fmt(amount)}</div><div class="usd" style="font-size:18px">${U(amount)}</div>
+      <div class="big">${fmt(amount)}</div><div class="usd">${U(amount)}</div></div>
       <div class="brk">${lines}</div>
       ${pay}
       <div class="clock"><b>⏱ ${H(amount)} de trabajo de tu familia</b><div class="mut" style="font-size:14px">Cada cuadradito es 1 hora, a ${fmt(hourNow())} la hora.</div><div class="pips">${pips(amount)}</div></div>
@@ -723,6 +651,7 @@ function saveConfig() {
 }
 
 // ---------- Aprender ----------
+const speciesHtml = (current) => `<div class="species">${SPECIES.map((s) => `<button type="button" data-pet="${s}" aria-pressed="${s === current}">${petSvg(s, 1, 64)}<span>${petName(s)}</span></button>`).join('')}</div>`;
 const petOf = (kid) => S.stars.pets.find((p) => p.kid === kid)?.species;
 const petPic = (kid, size) => petSvg(petOf(kid) ?? 'carpincho', petOf(kid) ? Math.max(1, stage(S.stars.totals.find((t) => t.kid === kid)?.stars ?? 0).i) : 1, size);
 const levelIn = (kid, concept) => levelOf(S.learn[kid].concepts[concept]);
@@ -749,8 +678,11 @@ function dailyHtml(k) {
   const today = week.some((d) => d.date === S.today);
   const next = nextConcept(k.id);
   const known = CONCEPTS.length - withLevel(k.id, 'nuevo').length;
-  return `<div class="daily"><div class="lsay"><span class="sprite">${petPic(k.id, 96)}</span><p class="bubble">${today ? (streak > 1 ? `¡Ya practicamos hoy! Van ${streak} días seguidos.` : '¡Ya practicamos hoy! Mañana seguimos la racha.') : streak ? `Llevamos ${streak} ${streak === 1 ? 'día' : 'días'}. ¿Hacemos una lección para no cortar la racha?` : 'Una lección son 5 ejercicios. ¿Arrancamos?'}</p></div>
-    <p class="streak">${streakText(streak)}</p>${weekDots(k.id)}
+  const hello = `<h2>¡Hola, ${esc(k.name)}!</h2>`;
+  if (!petOf(k.id)) return `<div class="daily hero">${hello}<p>Elegí quién te acompaña en el juego. Crece con cada lección y cada tarea.</p>${speciesHtml()}</div>`;
+  const stars = S.stars.totals.find((t) => t.kid === k.id)?.stars ?? 0;
+  return `<div class="daily hero">${hello}<div class="lsay"><span class="sprite">${petPic(k.id, 96)}</span><p class="bubble">${today ? (streak > 1 ? `¡Ya practicamos hoy! Van ${streak} días seguidos.` : '¡Ya practicamos hoy! Mañana seguimos la racha.') : streak ? `Llevamos ${streak} ${streak === 1 ? 'día' : 'días'}. ¿Hacemos una lección para no cortar la racha?` : 'Una lección son 5 ejercicios. ¿Arrancamos?'}</p></div>
+    <ul class="trio"><li><b>${streak}</b>${streak === 1 ? 'día' : 'días'} de racha</li><li><b>${stars.toLocaleString('es-AR')}</b>${stars === 1 ? 'estrella' : 'estrellas'}</li><li><b>${withLevel(k.id, 'firme').length}</b>de ${CONCEPTS.length} temas</li></ul>${weekDots(k.id)}
     <div class="stack">${next ? `<button type="button" class="pri" data-concept="${next}">${known ? 'Seguir' : 'Empezar'}: ${titleOf(next)}</button>` : ''}${known ? `<button type="button"${next ? '' : ' class="pri"'} id="review">Repaso a tu medida</button>` : ''}</div>
     ${today ? '' : '<p class="mut small-t">La primera lección del día da ⭐⭐ para tu mascota.</p>'}</div>`;
 }
@@ -819,16 +751,14 @@ function renderLearn() {
     const i = MODULE_IDS.findIndex((id, j) => unlocked(kid, j) && !passedAttempt(kid, id));
     curMod = { kid, i: Math.max(0, i) };
   }
-  $('#learntxt').textContent = isParent()
-    ? `Qué entiende y qué le cuesta a cada uno, según sus últimas respuestas. Aprueban un nivel con ${cfg.passPct}% o más, y el premio se suma cuando lo confirmás.`
-    : `Lecciones cortas, a tu ritmo. Al final de cada nivel hay un examen: con ${cfg.passPct}% o más, tu mensualidad sube todos los meses.`;
+  $('#learntxt').textContent = `Qué entiende y qué le cuesta a cada uno, según sus últimas respuestas. Aprueban un nivel con ${cfg.passPct}% o más, y el premio se suma cuando lo confirmás.`;
   const songText = $('#songurl') === document.activeElement ? $('#songurl').value : null;
   $('#daily').innerHTML = isParent() ? insightHtml(k) : dailyHtml(k);
   if (songText !== null) {
     $('#songurl').value = songText;
     $('#songurl').focus({ preventScroll: true });
   }
-  $('#path').innerHTML = `${isParent() ? `<h3>El camino de ${esc(k.name)}</h3><p class="mut small-t">Tocá un tema para probar la lección. Lo que respondas vos no cuenta.</p>` : ''}${MODULES.map((m, i) => unitHtml(k, m, i)).join('')}`;
+  $('#path').innerHTML = `${isParent() ? `<h3>El camino de ${esc(k.name)}</h3><p class="mut small-t">Tocá un tema para probar la lección. Lo que respondas vos no cuenta.</p>` : `<h3>Tu camino</h3><p class="mut small-t">Al final de cada nivel hay un examen: con ${cfg.passPct}% o más, tu mensualidad sube todos los meses.</p>`}${MODULES.map((m, i) => unitHtml(k, m, i)).join('')}`;
 }
 
 // ---------- Práctica ----------
@@ -985,7 +915,7 @@ function renderPet(kid, all, done) {
   const box = $('#petbox');
   box.style.setProperty('--k', color(kid));
   if (!isParent() && (!species || choosingPet)) {
-    box.innerHTML = `<h3>Elegí tu mascota</h3><div class="species">${SPECIES.map((s) => `<button type="button" data-pet="${s}" aria-pressed="${s === species}">${petSvg(s, 1, 64)}<span>${petName(s)}</span></button>`).join('')}</div>`;
+    box.innerHTML = `<h3>Elegí tu mascota</h3>${speciesHtml(species)}`;
     return;
   }
   const total = S.stars.totals.find((t) => t.kid === kid.id)?.stars ?? 0;
@@ -1169,15 +1099,17 @@ function renderPeople() {
   renderUserForm();
 }
 
-const personalUrl = () => linkFor(location.origin, fresh.code);
+const inviteText = () => `Entrá en ${location.origin} y poné tu clave: ${fresh.code}`;
+// Los navegadores viejos no tienen portapapeles moderno.
+const copy = (text, done) => Promise.resolve(navigator.clipboard?.writeText(text) ?? Promise.reject()).then(() => toast(done), () => toast('No se pudo copiar. Escribilo a mano.', true));
 
 function renderFresh() {
   $('#fresh').hidden = !fresh;
   $('#fresh').innerHTML = fresh
     ? `<h3>${esc(fresh.name)} ya puede entrar</h3><p>Su clave es <b class="code">${esc(fresh.code)}</b></p>
-       <p>Mandale el link y entra sin escribir nada, o decile la clave.</p>
-       <div class="acts">${navigator.share ? '<button type="button" class="pri" id="freshshare">Compartir</button>' : ''}<button type="button"${navigator.share ? '' : ' class="pri"'} id="freshcopy">Copiar link</button><button type="button" id="freshok">Listo</button></div>
-       <p class="mut small-t">Quien tenga este link entra como ${esc(fresh.name)}: mandáselo solo a esa persona. La app no vuelve a mostrar la clave.</p>`
+       <p>Entra en <b>${location.host}</b> y la escribe. El link es el mismo para todos.</p>
+       <div class="acts">${navigator.share ? '<button type="button" class="pri" id="freshshare">Compartir</button>' : ''}<button type="button"${navigator.share ? '' : ' class="pri"'} id="freshcopy">Copiar mensaje</button><button type="button" id="freshok">Listo</button></div>
+       <p class="mut small-t">Quien tenga la clave entra como ${esc(fresh.name)}: pasásela solo a esa persona. La app no la vuelve a mostrar.</p>`
     : '';
 }
 
@@ -1230,32 +1162,7 @@ document.addEventListener('click', async (e) => {
   if (!b) return;
   const d = b.dataset;
   if (b.id === 'retry') return showGate();
-  if (b.id === 'stay') return enter();
-  if (b.id === 'welcomeend') return endWelcome();
-  if (d.first) {
-    $$('[data-first]').forEach((x) => (x.disabled = true));
-    try {
-      await api('PUT', 'pet', { species: d.first });
-      tab = ''; // con mascota aparece “Hoy”: que arranque ahí
-      await refresh();
-      return showPlan(d.first);
-    } catch (err) {
-      if (err.status === 401) return showGate();
-      $$('[data-first]').forEach((x) => (x.disabled = false));
-      return ($('#gerr').textContent = err.message);
-    }
-  }
   if (b.id === 'suggestcode') return ($('#ucode').value = suggestCode());
-  if (b.id === 'switch') {
-    b.disabled = true;
-    try {
-      await api('POST', 'login', { code: otherCode, switch: true });
-    } catch (err) {
-      b.disabled = false;
-      return toast(failText(err), true);
-    }
-    return enter();
-  }
   if (b.id === 'logout') {
     if (!b.dataset.sure) toast('Para volver a entrar te va a pedir tu clave.');
     if (!sure(b)) return;
@@ -1343,7 +1250,7 @@ document.addEventListener('click', async (e) => {
     const undo = b.classList.contains('ok');
     await act(() => api(undo ? 'DELETE' : 'POST', 'done', { task: d.task, kid: picked('tk') }));
     b.disabled = false;
-    if (!undo) $('.sprite')?.classList.add('hop');
+    if (!undo) $('#petbox .sprite')?.classList.add('hop');
     return $(`[data-task="${d.task}"]`)?.focus({ preventScroll: true });
   }
   if (d.pet) {
@@ -1375,11 +1282,9 @@ document.addEventListener('click', async (e) => {
   }
   if (b.id === 'taskcancel') return fillTaskForm(null);
   if (d.goal) return (d.goal === 'achieved' || sure(b)) && act(() => api('POST', `goals/${d.id}`, { status: d.goal }), d.goal === 'achieved' ? '¡Meta cumplida!' : 'Meta cancelada');
-  if (b.id === 'freshcopy') {
-    // Los navegadores viejos no tienen portapapeles moderno.
-    return Promise.resolve(navigator.clipboard?.writeText(personalUrl()) ?? Promise.reject()).then(() => toast('Link copiado'), () => toast('No se pudo copiar. Decile la clave y la dirección de esta página.', true));
-  }
-  if (b.id === 'freshshare') return navigator.share({ title: 'Jugando a las finanzas', text: `${fresh.name}, entrá con este link. Tu clave es ${fresh.code}.`, url: personalUrl() }).catch(() => {});
+  if (b.id === 'freshcopy') return copy(inviteText(), 'Mensaje copiado');
+  if (b.id === 'freshshare') return navigator.share({ title: BRAND, text: inviteText() }).catch(() => {});
+  if (b.id === 'applink') return navigator.share ? navigator.share({ title: BRAND, url: location.origin }).catch(() => {}) : copy(location.origin, 'Link copiado');
   if (b.id === 'freshok') {
     fresh = null;
     return renderFresh();
@@ -1389,6 +1294,11 @@ document.addEventListener('click', async (e) => {
     $('#uname').value = editing.name;
     $('#ucode').value = '';
     renderUserForm();
+    if (location.hash !== '#familia') {
+      // “Cambiar mi clave” también está en el inicio: primero hay que abrir Familia.
+      addEventListener('hashchange', () => $('#userf').scrollIntoView({ block: 'center' }), { once: true });
+      location.hash = 'familia';
+    }
     $('#userf').scrollIntoView({ behavior: 'smooth', block: 'center' });
     return $('#ucode').focus({ preventScroll: true });
   }

@@ -11,7 +11,7 @@ App familiar para que los chicos aprendan a manejar su plata: la mensualidad sub
 - **Cómo vienen aprendiendo**: los adultos ven qué le cuesta a cada hijo, qué está aprendiendo y qué ya maneja, en qué pregunta se confundió y una idea para charlarlo en casa.
 - **Cronómetro y simulador**: cuánto trabajo cuesta cada peso y qué le hace la inflación al ahorro.
 - **Tareas y estrellas**: los adultos arman la lista de tareas. Cada una da estrellas que hacen crecer a la mascota del chico y acercan una meta de toda la familia. No se cambian por plata.
-- **Entrar solo con una clave**: no hay usuario. Un adulto da de alta a cada persona desde **Familia** y le pone la clave que quiera, con números o letras y sin largo máximo, en el momento o más tarde. La persona la escribe una vez, o abre el link que ya la trae, y su celular la recuerda. Cada adulto puede cambiar la suya cuando quiera. Cada chico ve solo lo suyo.
+- **Entrar solo con una clave**: no hay usuario. Un adulto da de alta a cada persona desde **Familia** y le pone la clave que quiera, con números o letras y sin largo máximo, en el momento o más tarde. El link es el mismo para todos: cada persona escribe su clave una vez y su celular la recuerda. Cada adulto puede cambiar la suya cuando quiera. Cada chico ve solo lo suyo.
 - **Celular**: una sección por vez con una barra abajo. Se puede agregar a la pantalla de inicio como una app.
 
 ## Publicarla en Cloudflare (sin usar la terminal)
@@ -19,7 +19,7 @@ App familiar para que los chicos aprendan a manejar su plata: la mensualidad sub
 1. En Cloudflare, entrá a **Workers & Pages → Create → Import a repository** y elegí este repo. Dejá los valores que propone y apagá **Enable Preview builds**, para que las versiones de prueba no usen los datos reales. La base ya está indicada en `wrangler.jsonc`; para publicar en otra cuenta, creá una base D1 ahí, cambiá su id en ese archivo y borrá `MAIN_URL`.
 2. En el Worker creado, abrí **Settings → Variables and Secrets** y agregá un secreto llamado `SETUP_CODE` con un código largo inventado por vos.
 3. Abrí la dirección `…workers.dev` del Worker. La primera vez pide ese código, y ahí elegís tu nombre y tu clave. Esa cuenta es la que administra la app: ningún otro adulto la puede cambiar.
-4. En **Familia → Agregar persona**, sumá al otro adulto y a los chicos, y mandale a cada uno su link o su clave.
+4. En **Familia → Agregar persona**, sumá al otro adulto y a los chicos, y pasale a cada uno la dirección de la app y su clave.
 
 ### Dirección más corta, gratis (opcional)
 
@@ -66,7 +66,7 @@ npm test
 | `public/stars.js` | Etapas de la mascota, días de cada tarea y lista sugerida |
 | `public/pets.js` | Dibujos de las mascotas |
 | `public/app.js` | Interfaz |
-| `public/code.js` | Formato de la clave y del link personal |
+| `public/code.js` | Formato de la clave |
 | `public/manifest.webmanifest` | Nombre e íconos al agregarla a la pantalla de inicio |
 | `src/api.js` | Rutas y permisos |
 | `src/auth.js` | Claves, sesiones y bloqueo por intentos |

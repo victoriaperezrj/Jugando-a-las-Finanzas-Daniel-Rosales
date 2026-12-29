@@ -178,7 +178,7 @@ const codeTaken = () => fail(409, 'Esa clave ya la usa otra persona. Elegí otra
 
 const publicRoutes = {
   'GET /api/session': async ({ db, env, me }) => {
-    if (me) return json({ state: 'signed-in', name: me.name, role: me.role });
+    if (me) return json({ state: 'signed-in' });
     const installed = await db.prepare('SELECT 1 FROM install').first();
     return json({ state: installed ? 'signed-out' : 'setup', canSetup: !!env.SETUP_CODE });
   },
@@ -198,12 +198,10 @@ const publicRoutes = {
     return json({ ok: true }, 200, { 'set-cookie': await openSession(db, id, now) });
   },
 
-  // Con una sesión de otra persona abierta avisa de quién es la clave en vez de cambiar: el adulto que prueba un link no pierde su cuenta.
   'POST /api/login': async ({ request, db, me, body, now }) => {
     const { person, status, error, ...more } = await findByCode(request, db, body.code, now);
     if (!person) return fail(status, error, more);
     if (me?.id === person.id) return json({ ok: true });
-    if (me && body.switch !== true) return fail(409, `Esa clave es de ${person.name}.`, { name: person.name });
     if (me) await closeSession(request, db);
     return json({ ok: true }, 200, { 'set-cookie': await openSession(db, person.id, now) });
   },
