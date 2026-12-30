@@ -319,4 +319,10 @@ export function levelOf(record) {
   return last.length >= 3 && pct < 0.6 ? 'cuesta' : 'camino';
 }
 
+const share = (record) => record.last.slice(0, 5).reduce((a, b) => a + b, 0) / Math.min(5, record.last.length);
+
+/** Los temas para reforzar, del más flojo al menos. Con menos de tres respuestas no se dice nada: sería juzgar por un error suelto. */
+export const weakest = (concepts) =>
+  CONCEPTS.filter((c) => concepts[c]?.last.length >= 3 && share(concepts[c]) < 0.8).sort((a, b) => share(concepts[a]) - share(concepts[b]) || concepts[b].last.length - concepts[a].last.length);
+
 export const titleOf = (concept) => LESSONS[concept].title.replace(/[¿?]/g, '');

@@ -3,7 +3,7 @@ import { LESSONS, MODULES } from './lessons.js';
 import { ALL_DAYS, ICONS, MOMENTS, SPECIES, SUGGESTED, isDue, stage } from './stars.js';
 import { coinSvg, petName, petSvg } from './pets.js';
 import { $, $$, esc } from './dom.js';
-import { ICON, TIPS, CONCEPTS, exercise, lessonFor, levelOf, reviewFor, titleOf } from './practice.js';
+import { ICON, TIPS, CONCEPTS, exercise, lessonFor, levelOf, reviewFor, titleOf, weakest } from './practice.js';
 import { hideFull, startLesson } from './lesson.js';
 import { celebrate, primeAudio } from './party.js';
 import { songUrls } from './song.js';
@@ -440,7 +440,7 @@ function renderHello() {
       : '<p>Acá vas a ver la mensualidad de los chicos y cómo vienen aprendiendo.</p>';
   // A quien administra le importa cómo anda la app; la plata de cada chico la ve igual, en su tarjeta.
   const head = !S.me.admin ? money : control ? controlHead(control) : '<p>Buscando cómo anda la app…</p>';
-  $('#hello').innerHTML = `<h2>¡Hola, ${esc(S.me.name)}!</h2>${head}<div class="acts"><button type="button" class="pri" id="applink">Compartir la app</button><button type="button" data-uedit="${S.me.id}">Cambiar mi clave</button></div>`;
+  $('#hello').innerHTML = `<h2>¡Hola, ${esc(S.me.name)}!</h2>${head}<div class="acts pair"><button type="button" class="pri" id="applink">Compartir la app</button><button type="button" data-uedit="${S.me.id}">Cambiar mi clave</button></div>`;
 }
 
 /** Lo que falta para arrancar. Desaparece solo cuando está todo. */
@@ -738,11 +738,27 @@ function dailyHtml(k) {
 }
 
 /** Una frase por hijo: qué le cuesta, qué está aprendiendo y qué ya maneja. */
-function learnLine(kid) {
-  const [hard, mid, good] = ['cuesta', 'camino', 'firme'].map((l) => withLevel(kid, l));
-  if (!hard.length && !mid.length && !good.length) return 'Todavía no practicó. Después de su primera lección vas a ver acá qué entendió y qué le cuesta.';
-  const list = (l) => l.slice(0, 3).map((c) => titleOf(c)).join(', ') + (l.length > 3 ? ` y ${l.length - 3} más` : '');
-  return [hard.length && `<b class="dn">Le cuesta:</b> ${list(hard)}.`, mid.length && `<b>En camino:</b> ${list(mid)}.`, good.length && `<b class="up">Ya maneja:</b> ${list(good)}.`].filter(Boolean).join(' ');
+const NOT_YET = 'Todavía no practicó. Después de su primera lección vas a ver acá qué entendió y qué le cuesta.';
+const rightOf = ({ last }) => `${last.slice(0, 5).reduce((a, b) => a + b, 0)} de ${Math.min(5, last.length)} bien`;
+
+/** Lo que un adulto quiere saber de un vistazo: cuánto practicó, cuánto sabe, qué le cuesta y qué puede hacer. */
+function progressHtml(k) {
+  const l = S.learn[k.id];
+  const [good, mid, hard] = ['firme', 'camino', 'cuesta'].map((x) => withLevel(k.id, x).length);
+  const [n, ok] = ['n', 'ok'].map((x) => l.week.reduce((a, d) => a + d[x], 0));
+  const [first, ...others] = weakest(l.concepts);
+  const parts = [['firme', good, 'ya maneja'], ['camino', mid, 'en camino'], ['cuesta', hard, hard === 1 ? 'le cuesta' : 'le cuestan'], ['nuevo', CONCEPTS.length - good - mid - hard, 'sin empezar']];
+  const focus = first
+    ? `<div class="focus"><p><b>${ICON[first]} Lo que más le cuesta: ${titleOf(first)}</b> <span class="mut small-t">${rightOf(l.concepts[first])}</span></p>${others.length ? `<p class="small-t">También para reforzar: ${others.slice(0, 2).map(titleOf).join(' y ')}.</p>` : ''}<p><b>Para charlarlo en casa:</b> ${TIPS[first]}</p></div>`
+    : '<p>Por ahora no hay ningún tema que le cueste.</p>';
+  return `<article class="prog" style="--k:${color(k)}"><h3>${esc(k.name)} <span class="mut small-t">${streakText(l.streak)}</span></h3>${
+    good + mid + hard
+      ? `<p>${n ? `Últimos 7 días: <b>${n}</b> ${n === 1 ? 'ejercicio' : 'ejercicios'}, <b>${Math.round((ok / n) * 100)}%</b> bien.` : 'No practicó en los últimos 7 días.'}</p>
+    <div class="mbar" aria-hidden="true">${parts.map(([x, v]) => (v ? `<i class="lv-${x}" style="flex:${v}"></i>` : '')).join('')}</div>
+    <ul class="mleg" aria-label="Los ${CONCEPTS.length} temas">${parts.map(([x, v, t]) => (v ? `<li><i class="lv-${x}" aria-hidden="true"></i><b>${v}</b> ${t}</li>` : '')).join('')}</ul>${focus}
+    <button type="button" data-lkid="${k.id}">Ver tema por tema</button>`
+      : `<p>${NOT_YET}</p>`
+  }</article>`;
 }
 
 function conceptCard(kid, c, open) {
@@ -755,13 +771,15 @@ function conceptCard(kid, c, open) {
 
 function insightHtml(k) {
   const l = S.learn[k.id];
-  const [hard, mid, good] = ['cuesta', 'camino', 'firme'].map((x) => withLevel(k.id, x));
+  const weak = weakest(l.concepts);
+  // Lo más flojo va arriba; abierto queda solo el primero, con la pregunta en la que se confundió.
+  const [hard, mid, good] = ['cuesta', 'camino', 'firme'].map((x) => withLevel(k.id, x).sort((a, b) => (weak.indexOf(a) + 1 || 99) - (weak.indexOf(b) + 1 || 99)));
   const group = (title, list, open) => (list.length ? `<h4>${title}</h4>${list.map((c, i) => conceptCard(k.id, c, open && !i)).join('')}` : '');
   const ok = S.attempts.filter((a) => a.kid === k.id && a.status === 'approved');
   return `<article class="insight" style="--k:${color(k)}"><h3>${esc(k.name)}</h3>
-    ${hard.length + mid.length + good.length ? '' : `<p>${learnLine(k.id)}</p>`}
+    ${hard.length + mid.length + good.length ? '' : `<p>${NOT_YET}</p>`}
     <p class="streak">${streakText(l.streak)}</p>${weekDots(k.id)}
-    ${group('Le cuesta', hard, true)}${group('En camino', mid)}${group('Ya lo maneja', good)}
+    ${group('Le cuesta', hard, true)}${group('En camino', mid, !hard.length)}${group('Ya lo maneja', good)}
     <p class="mut small-t">Niveles aprobados: ${ok.length} de ${MODULES.length}. Suman <b class="up">+${fmt(ok.reduce((a, b) => a + b.prize, 0))}</b> por mes.</p>
     <form id="songf" autocomplete="off"><label>Canción para festejar cada nivel<input id="songurl" inputmode="url" autocapitalize="none" placeholder="Link de YouTube o Spotify" value="${l.song ? esc(songUrls(l.song).link) : ''}"></label>
       <div class="acts"><button type="submit" class="small pri">Guardar</button><button type="button" class="small" id="tryparty">Ver el festejo</button></div></form></article>`;
@@ -770,7 +788,7 @@ function insightHtml(k) {
 function renderLearnSum() {
   if (!isParent()) return;
   $('#learnsum').hidden = !S.kids.length;
-  $('#learnsum').innerHTML = `<h2>Cómo vienen aprendiendo</h2>${S.kids.map((k) => `<div class="rowbox"><span><b>${esc(k.name)}</b> <span class="mut small-t">${streakText(S.learn[k.id].streak)}</span><br>${learnLine(k.id)}</span><button type="button" class="small" data-lkid="${k.id}">Ver detalle</button></div>`).join('')}`;
+  $('#learnsum').innerHTML = `<h2>Cómo vienen aprendiendo</h2><div class="progs">${S.kids.map(progressHtml).join('')}</div>`;
 }
 
 const TRAIL = [0, 1, 1.3, 0.3, -0.8];
