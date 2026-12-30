@@ -32,16 +32,24 @@ const PETS = {
   dragon: { name: 'Dragón', colors: { B: '#35a86b', D: '#f2c230', W: '#d8f5c8' }, rows: withRows({ 0: '..D.....', 1: '..DD....', 2: '...D....', 3: '...KKKKD', 11: 'K.KBBWWW', 12: 'KKBBBDDD', 13: 'KBKBBWWW', 14: '.KKBBDDD' }) },
 };
 
-const EGG = ['........', '........', '......KK', '....KKWW', '...KWWWW', '...KWWDD', '..KWWWDD', '..KWWWWW', '..KDDWWW', '..KDDWWW', '..KWWWWD', '..KWWWWD', '...KWWWW', '....KWWW', '.....KKK', '........'];
 const EXTRAS = [
-  null,
   null,
   { 10: '..KRRRRR', 11: '....RR..' },
   { 0: '......HH', 1: '.....RRR', 2: '....RRRR', 3: '....HHHH' },
-  { 0: '....Y..Y', 1: '....YY.Y', 2: '....YYYY', 3: '....YRYY' },
-  { 5: 'Y.......', 1: 'Y.......', 13: 'Y.......' },
+  { 0: '...KYKKY', 1: '...KYYKY', 2: '...KYYYY', 3: '...KYRYY' },
+  { 1: 'H.......', 5: 'H.......', 13: 'H.......' },
 ];
-const FIXED = { K: '#2a2233', E: '#17131f', P: '#ff9db5', N: '#4a2b2b', R: '#e0314b', Y: '#ffc91f', H: '#ffffff' };
+// Lo que se gana practicando. `slot` dice qué reemplaza de lo que dan las estrellas.
+const WEAR = {
+  lentes: { 5: '..KKKKKK', 6: '..KAHK..', 7: '...KK...' },
+  mono: { slot: 'neck', 10: '...VV..K', 11: '...VVVVY', 12: '...VV..K' },
+  gorra: { slot: 'head', 0: '.....KKK', 1: '....KAAA', 2: '...KAAAY', 3: '...KAAAA', 4: '.KYYYYYY' },
+  camiseta: { 11: '..KAAAAA', 12: '.KBYYYYY', 13: '.KBYYYYY', 14: '..KAAAAA' },
+  auriculares: { slot: 'head', 1: '....KKKK', 2: '..KKVVVV', 3: '.KVK....', 4: '.KV.....', 5: 'KVV.....', 6: 'KVV.....', 7: 'KVV.....', 8: '.KK.....' },
+  capa: { slot: 'neck', 10: '..KRRRRY', 11: '.KRRRRK.', 12: 'KRRRK...', 13: 'KRRK....', 14: 'KRRK....', 15: 'KKKK....' },
+  alas: { 8: 'KK......', 9: 'KCK.....', 10: 'KCCK....', 11: 'KCHCK...', 12: 'KCCHK...', 13: '.KCCK...', 14: '..KK....' },
+};
+const FIXED = { K: '#2a2233', E: '#17131f', P: '#ff9db5', N: '#4a2b2b', R: '#e0314b', Y: '#ffc91f', H: '#ffffff', A: '#1c3fae', V: '#7a4fd0', C: '#8fd0ff' };
 
 export const petName = (species) => PETS[species].name;
 
@@ -50,11 +58,19 @@ const COIN = ['..KKKK..', '.KYYYYK.', 'KYHDDYYK', 'KYHDDYYK', 'KYYDDYYK', 'KYYDD
 export const coinSvg = () =>
   drawing(COIN.flatMap((row, y) => [...row].map((c, x) => (c === '.' ? '' : `<rect x="${x}" y="${y}" width="1.03" height="1.03" fill="${{ ...FIXED, D: '#c98a00' }[c]}"/>`))).join(''), 8, 8);
 
-/** Dibujo SVG de la mascota en una etapa (0 = huevo). La bufanda se conserva en las etapas siguientes. */
-export function petSvg(species, stage, size = 128) {
+/** Dibujo SVG de la mascota: su etapa según las estrellas y, si tiene, lo que lleva puesto. */
+export function petSvg(species, stage, size = 128, wear = null) {
   const pet = PETS[species];
   const colors = { ...FIXED, ...pet.colors };
-  const layers = stage === 0 ? [EGG] : [pet.rows, stage >= 2 && EXTRAS[2], stage === 3 && EXTRAS[3], stage >= 4 && EXTRAS[4], stage >= 5 && EXTRAS[5]].filter(Boolean);
+  const on = WEAR[wear];
+  const layers = [
+    pet.rows,
+    on && !on.slot && on,
+    stage >= 1 && on?.slot !== 'neck' && EXTRAS[1],
+    on?.slot !== 'head' && (stage === 2 ? EXTRAS[2] : stage >= 3 && EXTRAS[3]),
+    stage >= 4 && EXTRAS[4],
+    on?.slot && on,
+  ].filter(Boolean);
   let rects = '';
   for (let y = 0; y < 16; y++) {
     for (let x = 0; x < 16; x++) {

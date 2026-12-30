@@ -50,6 +50,8 @@ const BANK = {
     vf('Con inflación, $10.000 guardados en un cajón compran cada vez menos.', true, 'Los billetes son los mismos, pero los precios suben.'),
     op('Los precios subieron 10% y tu mensualidad quedó igual. ¿Podés comprar…?', 'Menos cosas', 'Más cosas', 'Lo mismo', 'Todo sale más y vos tenés lo mismo.'),
     op('¿Por qué tu mensualidad se ajusta todos los meses?', 'Para que puedas seguir comprando lo mismo', 'Para darte un premio', 'Porque gastaste menos', 'El ajuste compensa la suba de precios. No es un premio.'),
+    op('El mes pasado comprabas 5 figuritas con $5.000. Ahora, con los mismos $5.000, comprás 4. ¿Qué pasó?', 'Subieron los precios', 'Se achicaron los billetes', 'Compraste mal', 'La plata es la misma, pero cada figurita sale más. Eso es inflación.'),
+    vf('Si sube solamente el precio de los helados, hay inflación.', false, 'La inflación es cuando suben casi todos los precios, no uno solo.'),
   ],
   comparar: [
     op('Un paquete de 2 alfajores sale $2.400 y uno de 6 sale $6.000. ¿En cuál es más barato cada alfajor?', 'En el de 6', 'En el de 2', 'En los dos igual', 'En el de 2, cada uno sale $1.200. En el de 6, $1.000.'),
@@ -119,6 +121,9 @@ const BANK = {
     op('¿Qué mide el IPC?', 'Cuánto subieron los precios', 'Cuánta plata tiene el país', 'El precio del dólar', 'Es el Índice de Precios al Consumidor.'),
     op('¿Quién publica el IPC en Argentina?', 'El INDEC', 'La AFA', 'Tu banco', 'El INDEC es el organismo oficial de estadísticas.'),
     vf('Si el IPC es 2%, todos los precios subieron exactamente 2%.', false, 'Es un promedio: algunas cosas subieron más y otras menos.'),
+    op('Un changuito con lo que compra una familia costaba $100.000 y ahora $103.000. ¿De cuánto fue el IPC?', '3%', '103%', '$3.000', 'Subió $3.000, que es el 3% de $100.000. El IPC se dice en porcentaje.'),
+    vf('El IPC dice cuánto subió el dólar.', false, 'Mira lo que compran las familias: comida, ropa, boletos, remedios. El dólar es otra cosa.'),
+    op('¿Para qué se usa el IPC en tu mensualidad?', 'Para subirla igual que los precios', 'Para descontarte lo que gastaste', 'Para elegir en qué gastar', 'Si los precios suben 2%, tu mensualidad también sube 2%.'),
   ],
   porcentajes: [
     op('¿Cuál es la forma más rápida de sacar el 10%?', 'Dividir por 10', 'Dividir por 100', 'Restar 10', 'El 10% es una de cada diez partes.'),
@@ -146,6 +151,110 @@ const BANK = {
     vf('Todos los países usan la misma moneda.', false, 'Brasil usa el real; Chile, el peso chileno; Estados Unidos, el dólar.'),
     op('Viajás a Brasil. ¿Qué moneda usan ahí?', 'El real', 'El peso argentino', 'El euro', 'Antes de viajar se cambia plata a la moneda del lugar.'),
     op('¿Por qué los precios de muchas cosas importadas siguen al dólar?', 'Porque se compran en dólares', 'Porque son verdes', 'Porque lo dice el IPC', 'Si el dólar sube, traerlas cuesta más pesos.'),
+  ],
+};
+
+/** Desafíos: dos pasos o dos temas juntos. Aparecen cuando el tema ya va bien. */
+const CHALLENGE = {
+  presupuesto: [
+    op('Tenés $40.000: la mitad es para gastos fijos y $8.000 para ahorrar. ¿Cuánto te queda para gustos?', '$12.000', '$20.000', '$32.000', 'La mitad es $20.000. Menos $8.000 de ahorro, quedan $12.000.'),
+    op('Todos los meses te pasás en “gustos” y te sobra en “salidas”. ¿Qué conviene?', 'Cambiar los montos del plan', 'Dejar de anotar', 'Pedir un adelanto', 'Un presupuesto se corrige: si siempre falla en lo mismo, el plan no era realista.'),
+  ],
+  necesidad: [
+    op('Se rompió tu mochila. Hay una de $30.000 que dura y una de marca de $70.000. ¿Qué parte es un deseo?', 'Los $40.000 de diferencia', 'Los $70.000', 'Nada, porque la necesitás', 'Necesitás una mochila. La marca es un deseo, y cuesta $40.000 más.'),
+    op('¿Cuál puede ser necesidad para uno y deseo para otro?', 'Una bicicleta', 'El agua', 'Una skin', 'Para quien va a la escuela en bici es necesidad. Para pasear, puede ser un deseo.'),
+  ],
+  primero: [
+    op('Cobrás $50.000 y separás el 20% el primer día. ¿Cuánto juntás en 3 meses?', '$30.000', '$10.000', '$60.000', 'El 20% de $50.000 es $10.000. Por 3 meses, $30.000.'),
+    op('Este mes te subieron la mensualidad $4.000. ¿Qué ayuda más a tu ahorro?', 'Separar parte de esa suba desde el primer día', 'Gastarla toda, porque antes no la tenías', 'Esperar a ver si sobra', 'Lo nuevo es lo más fácil de ahorrar: todavía no te acostumbraste a gastarlo.'),
+  ],
+  meta: [
+    op('Querés algo de $60.000. Ya tenés $15.000 y ahorrás $9.000 por mes. ¿Cuántos meses faltan?', '5', '6', '7', 'Faltan $45.000. Dividido $9.000, son 5 meses.'),
+    op('Tu meta es en pesos y para dentro de un año. ¿Qué hay que revisar cada tanto?', 'Si subió el precio', 'Nada, el precio no cambia', 'Solo el color', 'Con inflación el precio sube: quizás tengas que ahorrar un poco más por mes.'),
+  ],
+  comparar: [
+    op('Un jugo de 1 litro sale $1.800 y uno de 1,5 litros sale $2.400. ¿Cuál conviene por litro?', 'El de 1,5 litros', 'El de 1 litro', 'Son iguales', '$2.400 ÷ 1,5 = $1.600 por litro. El otro sale $1.800.'),
+    op('Una oferta dice “segunda unidad al 50%”. Cada una sale $4.000. ¿Cuánto te sale cada una si llevás dos?', '$3.000', '$2.000', '$4.000', 'Pagás $4.000 + $2.000 = $6.000. Dividido dos, $3.000 cada una.'),
+  ],
+  imprevistos: [
+    op('Tu fondo tiene $20.000 y arreglar el celular sale $26.000. ¿Qué conviene?', 'Usar el fondo y juntar los $6.000 que faltan', 'Pedir prestados los $26.000', 'Usar la plata de todas tus metas', 'Para eso está el fondo. Te falta poco, y después lo volvés a llenar.'),
+    op('Usaste tu fondo de imprevistos. ¿Qué hacés después?', 'Volver a llenarlo de a poco', 'Cerrarlo', 'Olvidarte', 'El próximo imprevisto va a llegar igual.'),
+  ],
+  deuda: [
+    op('Debés $10.000 al 5% por mes y no pagás nada en 2 meses. ¿Cuánto debés, más o menos?', '$11.025', '$10.500', '$10.000', 'El primer mes $10.500. El segundo, 5% más sobre eso: $11.025.'),
+    op('Tenés $5.000 y debés $5.000 con interés. ¿Qué conviene primero?', 'Pagar la deuda', 'Ahorrarlos en una alcancía', 'Gastarlos', 'La deuda crece por el interés. Pagarla te ahorra esa plata.'),
+  ],
+  inflacion: [
+    op('Tenés $20.000 en un cajón y los precios suben 10%. ¿Cuánto necesitás ahora para comprar lo mismo?', '$22.000', '$20.000', '$18.000', 'El 10% de $20.000 es $2.000. Hacen falta $22.000 y tenés $20.000.'),
+    op('Tu mensualidad subió 5% y los precios subieron 8%. ¿Cómo quedaste?', 'Podés comprar un poco menos', 'Podés comprar más', 'Igual que antes', 'Tenés más pesos, pero los precios subieron más.'),
+  ],
+  ipc: [
+    op('Los precios suben 10% un mes y 10% el siguiente. Algo de $1.000, ¿a cuánto llega?', '$1.210', '$1.200', '$1.020', 'Primero $1.100. Después el 10% de $1.100, que es $110: $1.210.'),
+    op('Un mes el IPC fue 4% y al siguiente 2%. ¿Qué pasó con los precios el segundo mes?', 'Siguieron subiendo, más despacio', 'Bajaron', 'Quedaron igual', 'Si el IPC es mayor que cero, los precios suben. Con 2% suben menos que con 4%.'),
+  ],
+  interes: [
+    op('Prestás $20.000 al 5% por mes durante 3 meses y te pagan el interés cada mes. ¿Cuánto ganás?', '$3.000', '$1.000', '$5.000', 'Cada mes, 5% de $20.000 = $1.000. En 3 meses, $3.000.'),
+    op('Te prestan $10.000 y devolvés $11.500. ¿Cuánto fue el interés?', '15%', '11,5%', '1,5%', 'Pagás $1.500 de más, que es el 15% de $10.000.'),
+  ],
+  invertir: [
+    op('Ponés $10.000 en ingredientes y vendés tortas por $16.000. Volvés a poner todo. ¿Qué estás haciendo?', 'Reinvertir la ganancia', 'Pedir una deuda', 'Gastar', 'Usás lo que ganaste para hacer crecer el negocio.'),
+    op('Una inversión de $20.000 devolvió $19.000. ¿Qué pasó?', 'Perdiste 5%', 'Ganaste $19.000', 'Perdiste 19%', 'Perdiste $1.000, que es el 5% de $20.000.'),
+  ],
+  compuesto: [
+    op('Ponés $10.000 al 10% por mes, sin sacar nada. ¿Cuánto hay a los 3 meses?', '$13.310', '$13.000', '$11.000', '$11.000, después $12.100 y después $13.310. Los $310 de más son interés sobre interés.'),
+    op('Dos amigos invierten igual, pero uno saca el interés cada mes. ¿Quién termina con más?', 'El que lo deja', 'El que lo saca', 'Los dos igual', 'Si lo dejás, el interés también gana interés.'),
+  ],
+  plazofijo: [
+    op('Un plazo fijo rinde 3% en el mes y los precios subieron 4%. ¿Te conviene?', 'Perdés un poco, pero menos que dejándola en un cajón', 'Ganás 3% de verdad', 'Es lo mismo que el cajón', 'Contra los precios perdés cerca de 1%. En el cajón perderías cerca de 4%.'),
+    op('Vas a necesitar la plata en 10 días. ¿Sirve un plazo fijo de 30?', 'No, todavía va a estar guardada', 'Sí, la sacás cuando quieras', 'Sí, siempre conviene', 'En un plazo fijo común la plata queda quieta hasta que termina el plazo.'),
+  ],
+  riesgo: [
+    op('Tenés plata para dos cosas: un regalo el mes que viene y la universidad en 8 años. ¿Con cuál podés arriesgar más?', 'Con la de la universidad', 'Con la del regalo', 'Con las dos igual', 'Con 8 años por delante hay tiempo de esperar si baja.'),
+    op('Una inversión puede subir 50% o bajar 50%. Ponés $10.000, sube y después baja. ¿Cuánto queda?', '$7.500', '$10.000', '$5.000', 'Sube a $15.000. Después pierde la mitad: $7.500.'),
+  ],
+  paciencia: [
+    op('Tu inversión bajó 10% y necesitás la plata recién en 5 años. ¿Qué mirás primero?', 'Si el motivo por el que la elegiste sigue igual', 'Solo el precio de hoy', 'Lo que hacen los demás', 'Si el motivo no cambió, una baja no es razón para vender.'),
+    vf('Si algo bajó 20%, tiene que subir 20% para volver a donde estaba.', false, 'De $100 baja a $80. Para volver a $100 necesita subir 25%.'),
+  ],
+  acciones: [
+    op('Tenés 5 acciones de $2.000. Suben 10%. ¿Cuánto valen todas juntas?', '$11.000', '$10.000', '$10.010', 'Valían $10.000. El 10% es $1.000 más.'),
+    op('Una empresa vende mucho pero gasta más de lo que gana. ¿Qué puede pasar con su acción?', 'Puede bajar', 'Sube seguro', 'No cambia nunca', 'Vender mucho no alcanza: importa cuánto gana.'),
+  ],
+  bonos: [
+    op('Un bono de $10.000 te paga $500 por año y al final te devuelve lo que pusiste. ¿Cuánto recibís en total en 3 años?', '$11.500', '$10.500', '$1.500', 'Tres pagos de $500 son $1.500, más los $10.000.'),
+    op('Dos bonos iguales: uno paga 5% y otro 20%. ¿Qué te dice el de 20%?', 'Que hay más riesgo de que no paguen', 'Que es un regalo', 'Que es más seguro', 'Quien ofrece mucho más suele hacerlo porque cuesta que le presten.'),
+  ],
+  fci: [
+    op('Un fondo tiene 10 inversiones y una pierde la mitad. ¿Qué le pasa al fondo?', 'Baja un poco', 'Pierde la mitad', 'Desaparece', 'Es solo una de diez: si las demás no cambian, baja cerca de 5%.'),
+    op('El fondo A ganó 4% y cobra 1%. El fondo B ganó 3,5% y no cobra. ¿Cuál te dejó más?', 'El B', 'El A', 'Los dos igual', 'Al A le quedan 3%. El B te deja 3,5%.'),
+  ],
+  diversificar: [
+    op('Repartís $30.000 en tres partes iguales. Una sube 20%, otra baja 20% y otra queda igual. ¿Cuánto tenés?', '$30.000', '$36.000', '$24.000', 'Una suma $2.000 y otra resta $2.000. Se compensan.'),
+    op('¿Cuál de estas mezclas está mejor repartida?', 'Plazo fijo, dólares y acciones de varios países', 'Cinco acciones de bancos argentinos', 'Todo en dólares', 'Son cosas distintas: no les va mal a todas por el mismo motivo.'),
+  ],
+  monedas: [
+    op('Compraste US$ 10 a $1.500 y ahora el dólar está a $1.400. ¿Cuánto perdiste en pesos?', '$1.000', '$100', '$14.000', 'Pagaste $15.000 y hoy valen $14.000.'),
+    op('El dólar subió 5% y los precios en pesos subieron 10%. ¿Tus dólares compran más o menos acá?', 'Menos', 'Más', 'Lo mismo', 'Los precios subieron más que el dólar.'),
+  ],
+  porcentajes: [
+    op('Algo de $20.000 tiene 25% de descuento y después 10% más sobre ese precio. ¿Cuánto pagás?', '$13.500', '$13.000', '$15.000', 'Primero queda en $15.000. El 10% de eso es $1.500: pagás $13.500.'),
+    op('Pagaste $8.000 por algo que costaba $10.000. ¿Qué descuento te hicieron?', '20%', '25%', '2%', 'Son $2.000 menos, que es el 20% de $10.000.'),
+  ],
+  real: [
+    op('Tu plazo fijo te dio $300 por $10.000 y los precios subieron 3%. ¿Cuánto ganaste de verdad?', 'Nada: quedaste igual', '$300', 'Perdiste $300', '$300 es el 3% de $10.000, lo mismo que subieron los precios.'),
+    op('¿Con cuál terminás comprando más cosas?', 'Rinde 6% con inflación de 2%', 'Rinde 10% con inflación de 9%', 'Rinde 4% con inflación de 4%', 'La primera gana cerca de 4% real; la segunda, 1%; la tercera, nada.'),
+  ],
+  tipocambio: [
+    op('Un juego sale US$ 20 y el dólar está a $1.500, más 10% de impuesto. ¿Cuántos pesos pagás?', '$33.000', '$30.000', '$31.500', '20 × $1.500 = $30.000. El 10% es $3.000 más.'),
+    op('En una casa de cambio el dólar dice “compra $1.450, venta $1.500”. Querés comprar US$ 10. ¿Cuánto pagás?', '$15.000', '$14.500', '$29.500', 'Ellos te venden a $1.500. A $1.450 te los compran a vos.'),
+  ],
+  regla72: [
+    op('Querés que tu plata se duplique en 6 años. ¿Qué tasa por año necesitás, más o menos?', '12%', '6%', '72%', '72 ÷ 6 = 12.'),
+    op('Al 8% por año, ¿en cuánto tiempo tu plata se multiplica por 4?', '18 años', '9 años', '36 años', 'Se duplica en 9 años, y en otros 9 se vuelve a duplicar.'),
+  ],
+  cuotas: [
+    op('$60.000 de contado con 10% de descuento, o 3 cuotas de $20.000. ¿Cuánto ahorrás de contado?', '$6.000', '$20.000', 'Nada', 'Las cuotas suman $60.000. De contado pagás $54.000.'),
+    op('Tenés $30.000 por mes y ya pagás cuotas por $18.000. ¿Conviene sumar otra de $10.000?', 'No: te quedarían solo $2.000', 'Sí, entra justo', 'Sí, las cuotas no cuentan', 'Las cuotas se suman, y cualquier imprevisto te dejaría debiendo.'),
   ],
 };
 
@@ -248,13 +357,13 @@ export const TIPS = {
   cuotas: 'Ante una compra en cuotas, que sume todas y las compare con el precio de contado.',
 };
 
-/** Ejercicio a partir de su id: "deuda:2" es fijo y "meta:~481" sale de una semilla. null si no existe. */
+/** Ejercicio a partir de su id: "deuda:2" es fijo, "deuda:+0" un desafío y "meta:~481" sale de una semilla. null si no existe. */
 export function exercise(id) {
-  const m = /^([a-z0-9]+):(~?)(\d{1,6})$/.exec(String(id));
+  const m = /^([a-z0-9]+):([~+]?)(\d{1,6})$/.exec(String(id));
   if (!m) return null;
-  const [, concept, made, n] = m;
+  const [, concept, kind, n] = m;
   if (!Object.keys(BANK).includes(concept)) return null;
-  const item = made ? MAKE[concept]?.(+n % 97, Math.floor(+n / 97)) : BANK[concept][+n];
+  const item = kind === '~' ? MAKE[concept]?.(+n % 97, Math.floor(+n / 97)) : (kind ? CHALLENGE : BANK)[concept][+n];
   return item ? { id, concept, ...item } : null;
 }
 
@@ -278,19 +387,47 @@ const shuffled = (list, random) => {
   }
   return a;
 };
-const made = (concept, random) => `${concept}:~${Math.floor(random() * 1e6)}`;
+/** Una cuenta inventada. Las semillas bajas dan números chicos y redondos. */
+const made = (concept, random, small) => {
+  const pick = () => Math.floor(random() * (small ? 4 : 97));
+  return `${concept}:~${pick() + 97 * pick()}`;
+};
 
-/** Lección de un tema: 5 ejercicios. En los de cuentas, los que faltan se inventan en el momento. */
-export function lessonFor(concept, random = Math.random) {
-  const fixed = shuffled(BANK[concept].map((_, i) => `${concept}:${i}`), random).slice(0, MAKE[concept] ? 3 : 5);
+/** Cuántos desafíos y cuántas preguntas de base lleva la lección según cómo viene el tema. El resto son cuentas. */
+const MIX = { nuevo: [0, 3], cuesta: [0, 3], camino: [1, 2], firme: [2, 1] };
+
+/**
+ * Lección de un tema: 5 ejercicios a la medida de quien la hace, de lo más fácil a lo más difícil.
+ * Si el tema es nuevo o cuesta, preguntas de base y números chicos; si ya va bien, suma desafíos.
+ */
+export function lessonFor(concept, level = 'nuevo', random = Math.random) {
+  const [hard, base] = MIX[level];
+  const from = (bank, mark) => shuffled(bank[concept].map((_, i) => `${concept}:${mark}${i}`), random);
+  const top = from(CHALLENGE, '+').slice(0, MAKE[concept] ? hard : Math.max(hard, 5 - BANK[concept].length));
+  const list = from(BANK, '').slice(0, MAKE[concept] ? base : 5 - top.length);
   const asked = new Set();
-  while (MAKE[concept] && fixed.length < 5) {
-    const id = made(concept, random);
+  while (list.length + top.length < 5) {
+    const id = made(concept, random, !hard);
     const { q } = exercise(id);
-    if (!asked.has(q)) fixed.push(id);
+    if (!asked.has(q)) list.push(id);
     asked.add(q);
   }
-  return fixed;
+  return [...list, ...top];
+}
+
+const DAY = 86_400_000;
+const REFRESH = 7; // días sin tocar un tema que ya sabía
+
+/** ¿Conviene refrescarlo? Lo que no se usa se olvida, aunque se haya sabido bien. */
+export const isStale = (record, today) => levelOf(record) === 'firme' && Date.parse(today) - Date.parse(record.date) >= REFRESH * DAY;
+
+/**
+ * El próximo tema entre los del nivel: primero lo que cuesta (una vez por día, para no trabarse), después lo nuevo
+ * y al final lo que conviene refrescar. null si está todo al día.
+ */
+export function nextOf(cards, concepts, today) {
+  const hard = cards.filter((c) => levelOf(concepts[c]) === 'cuesta');
+  return hard.find((c) => concepts[c].date !== today) ?? cards.find((c) => levelOf(concepts[c]) === 'nuevo') ?? hard[0] ?? cards.find((c) => isStale(concepts[c], today)) ?? null;
 }
 
 /**
@@ -304,7 +441,7 @@ export function reviewFor(learned, random = Math.random) {
     (a, b) => weight[levelOf(learned[a])] - weight[levelOf(learned[b])] || pct(a) - pct(b) || learned[a].date.localeCompare(learned[b].date),
   );
   if (!known.length) return [];
-  const pools = known.slice(0, 3).map((c) => lessonFor(c, random));
+  const pools = known.slice(0, 3).map((c) => lessonFor(c, levelOf(learned[c]), random));
   const out = [];
   for (let i = 0; out.length < 6 && i < 5; i++) for (const p of pools) if (p[i] && out.length < 6) out.push(p[i]);
   return out;

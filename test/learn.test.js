@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { family, takeExam } from './helpers.js';
-import { CONCEPTS, ICON, TIPS, answerText, exercise, isRight, lessonFor, levelOf, reviewFor, weakest } from '../public/practice.js';
+import { CONCEPTS, ICON, TIPS, answerText, exercise, isRight, isStale, lessonFor, levelOf, nextOf, reviewFor, weakest } from '../public/practice.js';
 import { songFrom, songUrls } from '../public/song.js';
 import { streakOf } from '../src/api.js';
 import { QUIZ } from '../src/quiz.js';
@@ -20,9 +20,10 @@ test('cada tema tiene lección completa, dibujo y consejo, y sus preguntas no so
   const exam = new Set(Object.values(QUIZ).map((x) => x.q));
   for (const c of CONCEPTS) {
     assert.ok(ICON[c] && TIPS[c], c);
-    for (let i = 0; i < 30; i++) {
-      const ids = lessonFor(c);
-      assert.ok(ids.length >= 4 && new Set(ids).size === ids.length, c);
+    for (let i = 0; i < 40; i++) {
+      const level = ['nuevo', 'cuesta', 'camino', 'firme'][i % 4];
+      const ids = lessonFor(c, level);
+      assert.ok(ids.length === 5 && new Set(ids).size === ids.length, c);
       for (const id of ids) {
         const ex = exercise(id);
         assert.ok(ex.q && ex.why && ex.right && !exam.has(ex.q), id);
@@ -33,6 +34,27 @@ test('cada tema tiene lección completa, dibujo y consejo, y sus preguntas no so
     }
   }
   for (const bad of ['', 'nada:0', 'deuda:99', 'deuda:~5', 'constructor:0', '__proto__:0', null]) assert.equal(exercise(bad), null, String(bad));
+});
+
+test('la lección se adapta: de base si cuesta, con desafíos si ya lo sabe', () => {
+  const hard = (level) => Math.max(...Array.from({ length: 20 }, () => lessonFor('meta', level).filter((id) => id.includes('+')).length));
+  assert.deepEqual(['nuevo', 'cuesta', 'camino', 'firme'].map(hard), [0, 0, 1, 2]);
+  for (let i = 0; i < 50; i++) {
+    for (const id of lessonFor('ipc', 'cuesta').filter((x) => x.includes('~'))) assert.ok(+exercise(id).right <= 4160, `${id}: números chicos`);
+    assert.match(lessonFor('meta', 'firme')[4], /\+/, 'el desafío va al final');
+  }
+});
+
+test('el próximo tema: lo que cuesta una vez por día, después lo nuevo y al final refrescar', () => {
+  const cards = ['meta', 'deuda', 'ipc'];
+  const good = (date) => ({ last: [1, 1, 1, 1, 1], date });
+  const bad = (date) => ({ last: [0, 0, 1], date });
+  assert.equal(nextOf(cards, {}, TODAY), 'meta');
+  assert.equal(nextOf(cards, { meta: good(TODAY), ipc: bad('2027-01-19') }, TODAY), 'ipc');
+  assert.equal(nextOf(cards, { meta: good(TODAY), ipc: bad(TODAY) }, TODAY), 'deuda');
+  assert.equal(nextOf(cards, { meta: good('2027-01-13'), deuda: good(TODAY), ipc: good(TODAY) }, TODAY), 'meta');
+  assert.equal(nextOf(cards, { meta: good('2027-01-14'), deuda: good(TODAY), ipc: good(TODAY) }, TODAY), null);
+  assert.deepEqual([isStale(undefined, TODAY), isStale(bad('2026-12-01'), TODAY)], [false, false]);
 });
 
 test('en las cuentas no importa cómo se escriba el número', () => {
@@ -89,21 +111,36 @@ test('practicar da estrellas una vez por día, y reenviar no suma dos veces', as
   const { clock, parent, kids } = await family();
   const kid = kids[0];
   const lesson = [0, 1, 2, 3].map((i) => answer(`deuda:${i}`, true));
-  assert.deepEqual((await practice(kid, lesson)).body, { stars: 0, streak: 1 });
-  assert.deepEqual((await practice(kid, lesson)).body, { stars: 0, streak: 1 });
-  assert.deepEqual((await practice(kid, [answer('meta:0', false)])).body, { stars: 2, streak: 1 });
-  assert.deepEqual((await practice(kid, [answer('meta:1', true)])).body, { stars: 0, streak: 1 });
+  assert.deepEqual((await practice(kid, lesson)).body, { stars: 0, streak: 1, right: 4 });
+  assert.deepEqual((await practice(kid, lesson)).body, { stars: 0, streak: 1, right: 4 });
+  assert.deepEqual((await practice(kid, [answer('meta:0', false)])).body, { stars: 2, streak: 1, right: 4 });
+  assert.deepEqual((await practice(kid, [answer('meta:1', true)])).body, { stars: 0, streak: 1, right: 5 });
   assert.equal((await parent('GET', '/api/state')).body.stars.totals[0].stars, 2);
   clock.now += DAY;
   assert.equal((await practice(kid, lesson.map((a) => ({ ...a, uid: `otro-${a.uid}` })))).body.streak, 2);
   assert.equal((await learned(parent, kid.id)).concepts.deuda.last.length, 5, 'guarda solo las últimas cinco');
 });
 
-test('la racha aguanta hasta el día siguiente y se corta si falta uno', () => {
-  assert.equal(streakOf(['2027-01-20', '2027-01-19', '2027-01-17'], TODAY), 2);
+test('la racha perdona una falta por semana', () => {
+  assert.equal(streakOf(['2027-01-20', '2027-01-19', '2027-01-17'], TODAY), 3);
+  assert.equal(streakOf(['2027-01-20', '2027-01-18', '2027-01-16'], TODAY), 2, 'dos faltas en la misma semana la cortan');
+  assert.equal(streakOf(['2027-01-20', '2027-01-17'], TODAY), 1, 'dos días seguidos también');
+  assert.equal(streakOf(['20', '18', '17', '16', '15', '14', '13', '11'].map((d) => `2027-01-${d}`), TODAY), 8, 'a la semana vuelve a perdonar');
   assert.equal(streakOf(['2027-01-19', '2027-01-18'], TODAY), 2);
-  assert.equal(streakOf(['2027-01-18'], TODAY), 0);
+  assert.equal(streakOf(['2027-01-18'], TODAY), 1);
+  assert.equal(streakOf(['2027-01-17'], TODAY), 0);
   assert.equal(streakOf([], TODAY), 0);
+});
+
+test('la racha en equipo cuenta los días en que practicaron todos, sin decir quién falta', async () => {
+  const { parent, kids, clock } = await family();
+  const team = async (who) => (await who('GET', '/api/state')).body.team;
+  await practice(kids[0], [answer('meta:1', true)]);
+  assert.deepEqual(await team(kids[1].call), { kids: 2, today: 1, streak: 0 });
+  await practice(kids[1], [answer('meta:1', true)]);
+  assert.deepEqual(await team(parent), { kids: 2, today: 2, streak: 1 });
+  clock.now += DAY;
+  assert.deepEqual(await team(parent), { kids: 2, today: 0, streak: 1 });
 });
 
 test('la práctica la corrige el servidor y solo la hacen los hijos', async () => {

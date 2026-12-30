@@ -1,3 +1,7 @@
+/* Letras propias: no se espera a otro sitio para mostrar la primera pantalla. Licencias en letras/LICENCIAS.txt. */
+@font-face{font-family:"Lilita One";src:url(letras/lilita.woff2) format("woff2");font-weight:400;font-display:swap}
+@font-face{font-family:Inter;src:url(letras/inter.woff2) format("woff2");font-weight:100 900;font-display:swap}
+@font-face{font-family:"Space Grotesk";src:url(letras/grotesk.woff2) format("woff2");font-weight:300 700;font-display:swap}
 /* Sin light-dark(): los celulares con navegador de antes de 2024 no lo entienden y se quedaban sin colores. */
 :root{color-scheme:light dark;--azul:#0a2a9e;--oro:#ffcb05;--bg:#fff;--ink:#0b0b0f;--mut:#5a5f70;--zone:#eef2ff;--line:#d5dbef;--co:#1240e0;--link:#1240e0;--ca:#7b2ff2;--fe:#e06a00;--up:#0a7d43;--dn:#c8102e;--ondn:#fff}
 /* Automático: sigue al celular. A mano (theme.js pone data-tema): manda lo elegido. Las dos listas oscuras van iguales; lo controla test/theme.test.js. */
@@ -361,6 +365,10 @@ form .check:not([hidden]){display:flex;gap:10px;align-items:center;min-height:44
 .daily{gap:16px}
 .hero .bubble{background:#fff;color:#0a1a55}
 .hero .dots i{color:#fff}
+.hero button.sprite{background:var(--oro);border:0;padding:0;min-height:0}
+.hero .gift{display:flex;gap:12px;align-items:center;text-align:left;padding:8px 12px 8px 8px;border-color:transparent;background:var(--zone);font-weight:500;line-height:1.3}
+.gift .sprite{width:60px;height:60px;background:var(--oro)}.gift .sprite svg{width:52px;height:52px}
+.gift>span:last-child{flex:1;min-width:0}.gift .track{display:block;height:8px;margin:6px 0 0;background:#ffffff3d;border-radius:99px;overflow:hidden}.gift .track b{display:block;height:100%;background:var(--oro);border-radius:99px}
 .insight h3{font-size:26px;color:var(--k)}
 .insight h4{font:600 17px "Space Grotesk",sans-serif;margin:6px 0 -4px}
 .insight p,.daily p{margin:0}
@@ -437,6 +445,12 @@ body.locked{overflow:hidden}
 .lend{flex:1;display:grid;align-content:center;justify-items:center;text-align:center;gap:16px;padding:24px}
 .lend h2{font-size:32px;margin:0}.lend p{margin:0;max-width:34ch;font-size:18px}
 .lend .sprite{width:176px;height:176px;background:var(--oro)}.lend .sprite svg{width:144px;height:144px}
+.room .lmain{justify-content:flex-start;gap:18px}
+.room .sprite{width:136px;height:136px;background:var(--oro);margin-inline:auto}.room .sprite svg{width:116px;height:116px}
+.room section{padding:0;border:0;margin:0}.room h2{font-size:24px;margin:0}.room section .mut{margin:4px 0 12px}
+.room .species{grid-template-columns:repeat(auto-fill,minmax(88px,1fr))}
+.room .species button:disabled{opacity:1;background:var(--zone);color:var(--mut)}.room .species button:disabled svg{opacity:.4}
+.room .species small{font-size:13px}
 .lwon{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;min-height:44px}
 .lwon span{background:var(--zone);border-radius:99px;padding:9px 16px;font-weight:600}
 
