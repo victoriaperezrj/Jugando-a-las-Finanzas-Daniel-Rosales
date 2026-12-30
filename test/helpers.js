@@ -6,19 +6,20 @@ import { QUIZ } from '../src/quiz.js';
 /** D1 en memoria: la parte de su API que usa el servidor, sobre SQLite real. */
 export function fakeD1() {
   const sqlite = new DatabaseSync(':memory:');
+  const now = (sql, args) => ({ meta: { changes: Number(sqlite.prepare(sql).run(...args).changes) } });
   const statement = (sql, args = []) => ({
     bind: (...a) => statement(sql, a),
     first: async () => sqlite.prepare(sql).get(...args) ?? null,
     all: async () => ({ results: sqlite.prepare(sql).all(...args) }),
-    run: async () => ({ meta: { changes: Number(sqlite.prepare(sql).run(...args).changes) } }),
+    run: async () => now(sql, args),
+    now: () => now(sql, args),
   });
   return {
     prepare: (sql) => statement(sql),
     async batch(list) {
       sqlite.exec('BEGIN');
       try {
-        const out = [];
-        for (const s of list) out.push(await s.run());
+        const out = list.map((s) => s.now()); // sin esperas en el medio: dos pedidos a la vez no se mezclan
         sqlite.exec('COMMIT');
         return out;
       } catch (e) {

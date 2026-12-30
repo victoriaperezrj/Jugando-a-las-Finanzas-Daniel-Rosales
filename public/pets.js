@@ -1,5 +1,5 @@
 // Mascotas en pixel art. Cada fila es la mitad izquierda del dibujo; la derecha es su espejo.
-// K contorno · B cuerpo · D detalle · W claro · E ojo · P rosado · N nariz · R rojo · Y dorado · H blanco · . vacío
+// K contorno · B cuerpo · D detalle · W claro · E ojo · P rosado · N nariz · R azul · Y celeste muy claro · H blanco · . vacío
 
 const BASE = [
   '........',
@@ -29,7 +29,7 @@ const PETS = {
   panda: { name: 'Panda', colors: { B: '#f5f5f7', D: '#3a3a46', W: '#ffffff' }, rows: withRows({ 1: '..KK....', 2: '.KDDK...', 3: '.KDDKKKK', 5: '.KBDDDBB', 6: '.KBDEDBB', 7: '.KBDDDBN', 11: '..KDDWWW', 12: '.KDDDWWW', 13: '.KDKDWWW', 14: '..KKDDDD' }) },
   ajolote: { name: 'Ajolote', colors: { B: '#f7a8c4', D: '#d6336c', W: '#ffe3ed' }, rows: withRows({ 3: 'D..KKKKK', 4: '.DKBBBBB', 5: 'D.KBBBBB', 6: '.DKBEBBB', 7: 'D.KBEBBB', 8: '.DKPBBKK', 9: '..KBBBBB' }) },
   carpincho: { name: 'Carpincho', colors: { B: '#a9713f', D: '#7b4c24', W: '#d3a273' }, rows: withRows({ 2: '..KK....', 3: '..KDKKKK', 7: '.KBBEBDD', 8: '.KBPBDDN', 9: '.KBBBDDD', 10: '..KKKKKK' }) },
-  dragon: { name: 'Dragón', colors: { B: '#35a86b', D: '#f2c230', W: '#d8f5c8' }, rows: withRows({ 0: '..D.....', 1: '..DD....', 2: '...D....', 3: '...KKKKD', 11: 'K.KBBWWW', 12: 'KKBBBDDD', 13: 'KBKBBWWW', 14: '.KKBBDDD' }) },
+  dragon: { name: 'Dragón', colors: { B: '#35a86b', D: '#a9c0ff', W: '#d8f5c8' }, rows: withRows({ 0: '..D.....', 1: '..DD....', 2: '...D....', 3: '...KKKKD', 11: 'K.KBBWWW', 12: 'KKBBBDDD', 13: 'KBKBBWWW', 14: '.KKBBDDD' }) },
 };
 
 const EXTRAS = [
@@ -49,14 +49,14 @@ const WEAR = {
   capa: { slot: 'neck', 10: '..KRRRRY', 11: '.KRRRRK.', 12: 'KRRRK...', 13: 'KRRK....', 14: 'KRRK....', 15: 'KKKK....' },
   alas: { 8: 'KK......', 9: 'KCK.....', 10: 'KCCK....', 11: 'KCHCK...', 12: 'KCCHK...', 13: '.KCCK...', 14: '..KK....' },
 };
-const FIXED = { K: '#2a2233', E: '#17131f', P: '#ff9db5', N: '#4a2b2b', R: '#e0314b', Y: '#ffc91f', H: '#ffffff', A: '#1c3fae', V: '#7a4fd0', C: '#8fd0ff' };
+const FIXED = { K: '#2a2233', E: '#17131f', P: '#ff9db5', N: '#4a2b2b', R: '#2f63ff', Y: '#dbe4ff', H: '#ffffff', A: '#0a2a9e', V: '#5f86ff', C: '#a9c0ff' };
 
 export const petName = (species) => PETS[species].name;
 
 const drawing = (rects, w, h) => `<svg viewBox="0 0 ${w} ${h}" aria-hidden="true">${rects}</svg>`;
 const COIN = ['..KKKK..', '.KYYYYK.', 'KYHDDYYK', 'KYHDDYYK', 'KYYDDYYK', 'KYYDDYYK', '.KYYYYK.', '..KKKK..'];
 export const coinSvg = () =>
-  drawing(COIN.flatMap((row, y) => [...row].map((c, x) => (c === '.' ? '' : `<rect x="${x}" y="${y}" width="1.03" height="1.03" fill="${{ ...FIXED, D: '#c98a00' }[c]}"/>`))).join(''), 8, 8);
+  drawing(COIN.flatMap((row, y) => [...row].map((c, x) => (c === '.' ? '' : `<rect x="${x}" y="${y}" width="1.03" height="1.03" fill="${{ ...FIXED, D: '#0a2a9e' }[c]}"/>`))).join(''), 8, 8);
 
 /** Dibujo SVG de la mascota: su etapa según las estrellas y, si tiene, lo que lleva puesto. */
 export function petSvg(species, stage, size = 128, wear = null) {
