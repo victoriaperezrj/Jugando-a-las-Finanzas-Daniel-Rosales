@@ -56,14 +56,23 @@
 ## Entrada y bienvenida
 
 - **La entrada es igual para cualquiera**: no saluda ni nombra a nadie. Clave, Entrar y adentro, sin pantallas en el medio. El saludo aparece recién con la sesión abierta.
-- **Es una camiseta**: azul, una franja dorada donde están paradas las mascotas y una hoja blanca con lo único que hay que hacer. Azul y oro se repiten en el encabezado y en los paneles de saludo.
-- **Cada inicio tiene un número que manda.** Los adultos ven la próxima transferencia; los chicos, su racha, sus estrellas y los temas que ya saben. Lo que se hace más seguido va elevado en el centro de la barra: registrar para los adultos, aprender para los chicos.
+- **Es una escena, no un formulario**: tribuna azul, piso dorado y un carpincho con una moneda en la cabeza, el mismo del ícono. Abajo, una hoja con lo único que hay que hacer. Al escribir en el celular la escena se achica y el formulario queda arriba del teclado; no vuelve a crecer, para no mover el botón justo al tocarlo.
+- **Cada inicio tiene un número que manda.** Los adultos ven la próxima transferencia; quien administra, el uso de la app; los chicos, su racha, sus estrellas y los temas que ya saben. Lo que se hace más seguido va elevado en el centro de la barra: registrar para los adultos, aprender para los chicos.
 - **Claro u oscuro sigue al celular** y se puede fijar a mano desde el encabezado; la elección queda en ese dispositivo. `theme.js` corre antes que los estilos para que no parpadee al abrir, y en automático no interviene: lo resuelve el CSS.
 - **Se diseña para la pantalla que deja libre el navegador**, no para la del teléfono: un Samsung de 360 px muestra unos 612 de alto. La entrada entra completa y el botón queda arriba del teclado; en cada sección lo primero que se ve es lo que se usa, con una explicación de una o dos líneas.
+- **La letra agrandada del celular achica el ancho útil**: con 130%, 360 px pasan a 277. Se prueba desde 240 px, y las reglas para el celular acostado miran la orientación además del alto, porque con la letra grande una pantalla parada también es baja.
 - **Nombre, modo de pantalla y salida van en un solo menú** para que el encabezado del celular sea de un renglón.
 - **Sin funciones de JavaScript recientes** (`structuredClone`, `findLast`, `Object.hasOwn`, `.at`): los navegadores de algunos celulares van varios años atrás. Lo controla `test/theme.test.js`.
 - **La mascota se elige adentro**, en el mismo panel del saludo, la primera vez.
 - **"Para arrancar"** les muestra a los adultos qué falta (chicos, claves, tareas) y desaparece cuando está todo.
+
+## Control de la app
+
+- **Se guarda en la propia base**, sin servicios de medición: son datos de chicos y no salen de acá. Se anotan cada apertura (cuánto tardó, tipo de celular y tamaño de pantalla) y los errores, y se borran a los 90 días. El pie de la app lo avisa.
+- **Quien administra no suma en el uso**: probar la app no es usarla.
+- **Un error repetido es una sola fila** con su cuenta. Al marcarlo resuelto sale de la lista, y vuelve si pasa de nuevo.
+- **`report.js` va primero y con JavaScript antiguo**, para enterarse también cuando el navegador no puede abrir la app. En ese caso lo dice en pantalla en lugar de quedar en "Cargando…". No manda la dirección completa, porque los links viejos traían la clave, e ignora las extensiones del navegador.
+- **Avisar errores no exige sesión**, porque la entrada también puede fallar. A cambio, quien no entró tiene un tope de errores distintos y de frecuencia.
 
 ## Para más adelante
 

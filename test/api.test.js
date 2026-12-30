@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { app, family, takeExam, PARENT } from './helpers.js';
-import { todayAR } from '../src/api.js';
+import { todayAR } from '../src/day.js';
 import { QUIZ } from '../src/quiz.js';
 
 const TODAY = '2027-01-20';

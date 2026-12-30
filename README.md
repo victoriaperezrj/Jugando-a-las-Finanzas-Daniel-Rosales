@@ -12,6 +12,7 @@ App familiar para que los chicos aprendan a manejar su plata: la mensualidad sub
 - **Cronómetro y simulador**: cuánto trabajo cuesta cada peso y qué le hace la inflación al ahorro.
 - **Tareas y estrellas**: los adultos arman la lista de tareas. Cada una da estrellas que hacen crecer a la mascota del chico y acercan una meta de toda la familia. No se cambian por plata.
 - **Entrar solo con una clave**: no hay usuario. Un adulto da de alta a cada persona desde **Familia** y le pone la clave que quiera, con números o letras y sin largo máximo, en el momento o más tarde. El link es el mismo para todos: cada persona escribe su clave una vez y su celular la recuerda. Cada adulto puede cambiar la suya cuando quiera. Cada chico ve solo lo suyo.
+- **Control de la app**: quien administra ve en su inicio cuánto la usa cada persona por día, cuánto tarda en abrir, en qué pantalla se ve y los errores, que se anotan solos.
 - **Celular**: una sección por vez con una barra abajo. Se puede agregar a la pantalla de inicio como una app.
 
 ## Publicarla en Cloudflare (sin usar la terminal)
@@ -62,6 +63,8 @@ npm test
 | `public/practice.js` | Ejercicios, niveles de cada tema, repaso y consejos para los adultos |
 | `public/lesson.js` | Lección a pantalla completa |
 | `public/party.js` | Festejo de nivel y ritmo de cuarteto generado por código |
+| `public/report.js` | Aviso de errores del navegador |
+| `public/control.js` | Control de la app, para quien administra |
 | `public/theme.js` | Modo claro, oscuro o automático |
 | `public/song.js` | Lectura de links de YouTube y Spotify |
 | `public/stars.js` | Etapas de la mascota, días de cada tarea y lista sugerida |
@@ -70,6 +73,7 @@ npm test
 | `public/code.js` | Formato de la clave |
 | `public/manifest.webmanifest` | Nombre e íconos al agregarla a la pantalla de inicio |
 | `src/api.js` | Rutas y permisos |
+| `src/monitor.js` | Uso, velocidad y errores guardados |
 | `src/auth.js` | Claves, sesiones y bloqueo por intentos |
 | `pages/` | Publicación en Cloudflare Pages |
 | `src/exam.js`, `src/quiz.js` | Exámenes y respuestas |

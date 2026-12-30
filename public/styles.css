@@ -146,27 +146,48 @@ form label{display:grid;gap:4px;font-size:14px;color:var(--mut)}
 .cfg{display:flex;flex-wrap:wrap;gap:16px;margin:14px 0 20px}
 .cfg label{display:grid;gap:4px;font-size:14px;color:var(--mut);width:200px}
 
-/* Entrada: la camiseta arriba, con las mascotas paradas en la franja, y una hoja blanca con lo único que hay que hacer. */
-#gate{background:var(--azul);color:#fff;min-height:100vh;min-height:100dvh;display:grid;grid-template-rows:auto auto 1fr;padding-top:env(safe-area-inset-top)}
-#gatetitle{align-self:end;width:100%;margin:0 auto;padding:clamp(16px,4vh,48px) 16px 18px;font-size:clamp(26px,8.4vw,60px);line-height:1;text-align:center;overflow-wrap:anywhere;text-wrap:balance}
-/* Las que no entran enteras bajan de renglón y quedan fuera: nunca se ve una mascota cortada. */
-.band{background:var(--oro);height:100px;padding:16px 12px;display:flex;flex-wrap:wrap;justify-content:center;gap:60px 14px;overflow:hidden}
-.band span{flex:none;height:56px;animation:arrive .45s ease-out backwards;animation-delay:calc(var(--i)*55ms)}
-.band svg{display:block;width:56px;height:56px;shape-rendering:crispEdges}
+/* Entrada: la tribuna azul, la franja dorada de piso y el carpincho con la moneda. Abajo, una hoja con lo único que hay que hacer. */
+#gate{--u:clamp(72px,min(42vw,24vh),240px);background:var(--azul);color:#fff;min-height:100vh;min-height:100dvh;display:grid;grid-template-rows:1fr auto}
+.scene{position:relative;overflow:hidden;display:grid;grid-template-rows:1fr auto;padding-top:env(safe-area-inset-top);background:repeating-conic-gradient(from 5deg at 50% 100%,#0a2a9e 0 10deg,#1236b8 10deg 20deg)}
+/* El piso llega hasta abajo de la hoja, que lo tapa con sus esquinas redondas. */
+.scene::after{content:"";position:absolute;inset:auto 0 0;height:calc(28px + var(--u)*.2);background:var(--oro);border-top:6px solid #fff}
+#gatetitle{align-self:center;justify-self:center;max-width:11ch;padding:20px 12px;font-size:clamp(34px,min(14.5vw,9.5vh),92px);line-height:.95;text-align:center;text-wrap:balance;text-shadow:0 .07em 0 #051766}
+.cast{position:relative;z-index:1;display:flex;justify-content:center;align-items:flex-end;padding-bottom:calc(28px + var(--u)*.08)}
+.cast span{position:relative;flex:none;width:calc(var(--u)*.62);margin:0 calc(var(--u)*-.02)}
+.cast .lead{width:var(--u);margin-top:calc(var(--u)*.2)}
+.cast svg{display:block;width:100%;height:auto;shape-rendering:crispEdges}
+.cast i{position:absolute;left:33%;top:-17%;width:34%;animation:drop .9s .25s cubic-bezier(.3,0,.7,1) backwards}
+/* Son tres; las cinco aparecen solo donde entran enteras. */
+.cast span:first-child,.cast span:last-child{display:none}
+@keyframes drop{0%{transform:translateY(-520%)}55%{transform:none}72%{transform:translateY(-45%)}86%{transform:none}93%{transform:translateY(-12%)}}
 @keyframes arrive{0%{transform:translateY(130%)}70%{transform:translateY(-10px)}}
-#gateform{color:var(--ink);background:var(--bg);border:0;border-radius:28px 28px 0 0;margin-top:-28px;padding:24px max(20px,calc(50vw - 200px)) calc(24px + env(safe-area-inset-bottom));display:grid;gap:12px;align-content:start;position:relative}
+/* Con el teclado abierto o en el alta: la escena se achica y el formulario sube. */
+#gate.compact{--u:64px;grid-template-rows:auto 1fr}
+.compact #gatetitle{max-width:none;padding:14px 12px 4px;font-size:clamp(22px,7.6vw,34px)}
+#gateform{color:var(--ink);background:var(--bg);border:0;border-radius:28px 28px 0 0;margin-top:-28px;padding:24px max(20px,calc(50vw - 200px)) calc(24px + env(safe-area-inset-bottom));display:grid;gap:12px;align-content:start;position:relative;z-index:2}
 #gate p{margin:0}
 #gate label{color:var(--ink);font-size:17px;font-weight:600;gap:10px}
+#gate label[for=code]{font:400 24px/1.1 "Lilita One","Space Grotesk",sans-serif;letter-spacing:.01em}
 #gate .check{font-weight:500;font-size:16px}
 #gate .pin{min-height:52px;border-width:2px;border-radius:12px;font-size:20px!important}
 #gate button{min-height:52px;border-radius:12px;font-size:17px}
+#gate button.pri{min-height:56px;font-size:19px;border:0;border-bottom:5px solid #071f78;border-radius:14px}
+#gate button.pri:active{border-bottom-width:1px;margin-top:4px;min-height:52px}
 .peek{position:relative;display:block}.peek input{padding-right:92px}
 .peek input::-ms-reveal{display:none}
 #gate #peek{position:absolute;right:4px;top:4px;min-height:44px;min-width:64px;padding:0 12px;border:0;background:transparent;color:var(--link);font-size:16px}
 #gerr{background:var(--dn);color:var(--ondn);padding:12px 14px;border-radius:10px;font-weight:500}
 #gerr:empty{display:none}
-@media (max-height:480px){#gatetitle{padding:12px 16px 10px;font-size:26px}.band{height:86px;padding-top:12px}}
-@media (min-width:761px) and (min-height:600px){#gate{grid-template-rows:minmax(max-content,1fr) auto minmax(max-content,1.3fr)}}
+/* Celular acostado, tableta y computadora: la escena a un lado y el formulario al otro. */
+@media (min-width:561px) and (min-aspect-ratio:1/1){
+  #gate,#gate.compact{--u:clamp(88px,min(19vw,34vh),250px);grid-template:1fr/minmax(0,1.25fr) minmax(300px,1fr)}
+  #gatetitle,.compact #gatetitle{max-width:11ch;padding:16px 12px;font-size:clamp(30px,min(7vw,15vh),104px)}
+  .cast{padding-bottom:calc(var(--u)*.12)}
+  .scene::after{height:calc(var(--u)*.26)}
+  #gateform{border-radius:0;margin:0;align-content:center;padding:24px max(24px,calc(22vw - 190px)) calc(24px + env(safe-area-inset-bottom));padding-right:max(24px,calc(22vw - 190px),env(safe-area-inset-right))}
+}
+@media (max-height:560px) and (max-aspect-ratio:1/1){#gate{--u:clamp(64px,19vh,110px)}#gatetitle{padding-block:12px 6px}#gateform{padding-top:18px;gap:10px}}
+@media (min-width:1000px) and (min-aspect-ratio:1/1){#gate,#gate.compact{--u:min(15vw,34vh,250px)}.cast span:first-child,.cast span:last-child{display:block}}
 
 /* Panel azul: el saludo y el número que importa */
 .hero{--ink:#fff;--mut:#d3dcff;--line:#ffffff3d;--zone:#ffffff1f;color:#fff;background:var(--azul);border-radius:24px;padding:24px;display:grid;gap:12px}
@@ -187,6 +208,25 @@ form label{display:grid;gap:4px;font-size:14px;color:var(--mut)}
 .trio b{display:block;font:600 28px/1.1 "Space Grotesk",sans-serif;color:#fff}
 .meter{display:flex;align-items:center;gap:12px;font-weight:600;font-size:15px;color:var(--mut)}
 .meter .track{flex:1;margin:0;height:12px;background:var(--line)}
+
+/* Control de la app */
+#control h3{font-size:19px;margin:14px 0 0}
+#control .rowbox>span{flex:1 1 200px;overflow-wrap:anywhere}
+.fine{display:flex;gap:10px;align-items:center;margin:0}
+.fine i{flex:none;width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:var(--up);color:var(--bg);font-style:normal;font-weight:700}
+.use{table-layout:fixed}
+.use th,.use td{text-align:center;padding:4px 2px;border:0;white-space:normal}
+.use thead th{font-size:14px;color:var(--mut)}.use abbr{text-decoration:none}
+.use tbody th{text-align:left;color:var(--ink);font-size:16px;font-weight:600;padding:12px 2px 4px;border-top:1px solid var(--line);overflow-wrap:anywhere}
+.use small{display:block;color:var(--mut);font-size:14px;font-weight:400}
+.use td span[title]{display:grid;place-items:center;height:34px;border-radius:8px;background:var(--zone);font-size:15px}
+.use .on span[title]{background:var(--azul);color:#fff;font-weight:600}
+.use td{padding-bottom:12px}
+.facts{list-style:none;margin:0;padding:0}
+.facts li{display:flex;justify-content:space-between;gap:16px;padding:10px 0;border-top:1px solid var(--line);font-size:15px}
+.facts li:first-child{border-top:0}
+.facts span{flex:1}
+.facts b{flex:none;max-width:62%;text-align:right;font-weight:600;overflow-wrap:anywhere}
 
 /* Primeros pasos */
 .todo{list-style:none;margin:0;padding:0;display:grid}
@@ -209,7 +249,7 @@ form label{display:grid;gap:4px;font-size:14px;color:var(--mut)}
 #look summary::-webkit-details-marker{display:none}
 #mode{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #look svg{flex:none;width:20px;height:20px;fill:none;stroke:#fff;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round}
-.menu{position:absolute;right:0;top:calc(100% + 8px);z-index:50;width:232px;padding:8px;border:1px solid var(--mut);border-radius:16px;background:var(--bg);color:var(--ink);box-shadow:0 8px 24px #0005}
+.menu{position:absolute;right:0;top:calc(100% + 8px);z-index:50;width:min(232px,calc(100vw - 24px));padding:8px;border:1px solid var(--mut);border-radius:16px;background:var(--bg);color:var(--ink);box-shadow:0 8px 24px #0005}
 .menu fieldset{margin:0;padding:0;border:0}
 .menu legend{padding:6px 8px;font-size:14px;color:var(--mut)}
 .menu label{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:0 10px;min-height:48px;padding:6px 8px;border-radius:8px;font-size:16px;font-weight:500;color:var(--ink);cursor:pointer}
@@ -224,7 +264,8 @@ header :focus-visible{outline-color:#fff}.menu :focus-visible{outline-color:var(
 .kid .pay{margin-top:14px;width:calc(100% - 20px)}
 .fam{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:28px;align-items:start;margin-top:14px}
 .stack{display:grid;gap:10px}
-#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);max-width:calc(100% - 32px);padding:12px 18px;border-radius:10px;background:var(--ink);color:var(--bg);z-index:60}
+/* Solo avisa: no puede frenar un toque a lo que tapa. */
+#toast{pointer-events:none;position:fixed;left:50%;bottom:20px;transform:translateX(-50%);max-width:calc(100% - 32px);padding:12px 18px;border-radius:10px;background:var(--ink);color:var(--bg);z-index:60}
 #toast.err{background:var(--dn);color:var(--ondn)}
 @media (max-width:640px){
   .top{align-items:flex-start}
@@ -402,7 +443,9 @@ body.locked{overflow:hidden}
 /* Nivel completo */
 #lesson>.party{flex:1 0 auto;max-width:none;background:var(--azul);color:#fff;position:relative;overflow:hidden;display:grid;grid-template-rows:minmax(max-content,1fr) auto minmax(max-content,1.6fr)}
 .party h2{align-self:end;font:400 clamp(42px,13vw,72px)/1 "Lilita One","Space Grotesk",sans-serif;text-align:center;padding:32px 20px 20px;margin:0;text-wrap:balance}
-.party .band{height:116px}
+.band{background:var(--oro);height:116px;padding:16px 12px;display:flex;justify-content:center;overflow:hidden}
+.band span{flex:none;height:56px;animation:arrive .45s ease-out backwards}
+.band svg{display:block;width:56px;height:56px;shape-rendering:crispEdges}
 .dance{animation:dance .76s ease-in-out infinite!important}
 @keyframes dance{0%,100%{transform:rotate(-7deg) translateY(0)}25%{transform:translateY(-10px)}50%{transform:rotate(7deg) translateY(0)}75%{transform:translateY(-10px)}}
 .pbody{display:grid;gap:14px;align-content:start;width:100%;max-width:480px;margin:0 auto;padding:22px 24px calc(24px + env(safe-area-inset-bottom));position:relative}
@@ -420,7 +463,7 @@ body.locked{overflow:hidden}
 #learnsum .rowbox>span{flex:1 1 220px}
 
 /* Celular: una sección por vez y barra de navegación abajo */
-@media (max-width:760px),(max-height:480px){
+@media (max-width:760px),(max-height:480px) and (orientation:landscape){
   html{scroll-padding:72px 0 104px}
   #app{overflow-x:clip}
   main>*{scroll-margin-top:72px}
@@ -482,4 +525,20 @@ body.locked{overflow:hidden}
   .ipct td:nth-child(2){min-width:0}
   .ipct input{width:104px!important}
 }
-@media (max-height:480px){.tabs a{min-height:48px;grid-auto-flow:column;align-items:center;gap:6px}.tabs span,.tabs .mid span,.tabs .mid[aria-current] span{width:38px;height:34px;margin:0;border:0}#app{padding-bottom:calc(58px + env(safe-area-inset-bottom))}header{position:static}}
+@media (max-height:480px) and (orientation:landscape){.tabs a{min-height:48px;grid-auto-flow:column;align-items:center;gap:6px}.tabs span,.tabs .mid span,.tabs .mid[aria-current] span{width:38px;height:34px;margin:0;border:0}#app{padding-bottom:calc(58px + env(safe-area-inset-bottom))}header{position:static}}
+
+/* Con la letra del celular agrandada (zoom de accesibilidad) el ancho útil baja a 280 px o menos. */
+@media (max-width:339px){
+  .wrap{padding-inline:12px}
+  .tabs a{font-size:clamp(9.5px,3.7vw,12px)}.tabs span{width:min(54px,17vw)}
+  .hd h1{font-size:17px!important;white-space:normal!important}
+  .hd>div:first-child{flex-basis:0!important}
+  .hd .top{flex:none;max-width:48%}#look{flex:none;max-width:100%}#look summary{padding:4px 6px 4px 12px}
+  .hero .big,.khd .big{font-size:clamp(28px,12.5vw,40px)}
+  .hero h2{font-size:28px}
+  .trio b{font-size:clamp(15px,6.6vw,22px);white-space:nowrap}.trio li{font-size:12px}
+  .hero .species{grid-template-columns:repeat(2,1fr)}
+  .iconrow{grid-template-columns:1fr!important}
+  .narrow details{padding:0 10px}.narrow summary b{flex:none}.narrow summary{gap:6px}
+  .guide{right:-42px}
+}
