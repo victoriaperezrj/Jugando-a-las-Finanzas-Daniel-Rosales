@@ -82,7 +82,7 @@
 
 - **La entrada es igual para cualquiera**: no saluda ni nombra a nadie. Clave, Entrar y adentro, sin pantallas en el medio. El saludo aparece recién con la sesión abierta.
 - **Es una escena, no un formulario**: tribuna azul, piso claro y un carpincho con una moneda en la cabeza. Abajo, una hoja con lo único que hay que hacer. Al escribir en el celular la escena se achica y el formulario queda arriba del teclado; no vuelve a crecer, para no mover el botón justo al tocarlo.
-- **Dos colores: blanco y azul.** El celeste es el mismo azul, más claro. Verde y rojo quedan solo para lo que suma y lo que resta, y los animales conservan el suyo. El ícono es una estrella con el signo pesos: lo que se gana y lo que se aprende, legible también a 24 px.
+- **Dos colores: blanco y azul.** El celeste es el mismo azul, más claro. Verde y rojo quedan solo para lo que suma y lo que resta, y los animales conservan el suyo. El ícono es un carpincho con una moneda en la cabeza: argentino, tranquilo y distinto del chanchito de siempre. Va con su marrón, porque en blanco parecía un oso.
 - **Quien entra por primera vez ve "Crear mi familia" sin bajar**: por eso ahí la escena es más chica.
 - **Cada inicio tiene un número que manda.** Los adultos ven la próxima transferencia; quien administra, el uso de la app; los chicos, su racha, sus estrellas y los temas que ya saben. Lo que se hace más seguido va elevado en el centro de la barra: registrar para los adultos, aprender para los chicos.
 - **Claro u oscuro sigue al celular** y se puede fijar a mano desde el encabezado; la elección queda en ese dispositivo. `theme.js` corre antes que los estilos para que no parpadee al abrir, y en automático no interviene: lo resuelve el CSS.
