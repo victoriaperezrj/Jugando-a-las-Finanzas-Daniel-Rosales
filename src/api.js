@@ -3,6 +3,8 @@ import { SPECIES, isDue } from '../public/stars.js';
 import { PRACTICE_STARS, answerText, exercise, isRight } from '../public/practice.js';
 import { songFrom } from '../public/song.js';
 import { ensureSchema } from './schema.js';
+import { todayAR } from './day.js';
+import { monitor, saveIssue, saveOpen } from './monitor.js';
 import { clearCookie, closeSession, currentUser, findByCode, hashCode, openSession, randomId, renewSession, sameText, sha256 } from './auth.js';
 import { grade, questions } from './exam.js';
 import { QUIZ } from './quiz.js';
@@ -13,9 +15,6 @@ const VISIT_GAP = 5 * 60_000; // sin actividad por más de 5 minutos, el próxim
 
 const json = (data, status = 200, headers = {}) => Response.json(data, { status, headers: { 'cache-control': 'no-store', ...headers } });
 const fail = (status, error, extra = {}) => json({ error, ...extra }, status);
-
-/** Fecha de hoy en Argentina: el servidor corre en UTC y a la noche ya estaría en el día siguiente. */
-export const todayAR = (now) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' }).format(now);
 
 async function readBody(request) {
   const raw = await request.text();
@@ -206,6 +205,12 @@ const publicRoutes = {
     return json({ ok: true }, 200, { 'set-cookie': await openSession(db, person.id, now) });
   },
 
+  // Un error en el navegador de alguien. Es pública porque la entrada también puede fallar.
+  'POST /api/report': async ({ db, me, body, now }) => {
+    await saveIssue(db, { side: 'pantalla', text: body.text, place: body.place, device: body.device, user: me?.id }, now);
+    return json({ ok: true });
+  },
+
   'POST /api/logout': async ({ db, request }) => {
     await closeSession(request, db);
     return json({ ok: true }, 200, { 'set-cookie': clearCookie() });
@@ -213,6 +218,11 @@ const publicRoutes = {
 };
 
 const userRoutes = {
+  'POST /api/opened': async ({ db, me, body, now }) => {
+    await saveOpen(db, me.id, body, now);
+    return json({ ok: true });
+  },
+
   'GET /api/state': async ({ db, me, session, now }) => {
     const cookie = await renewSession(db, session, now);
     return json(await state(db, me, now), 200, cookie ? { 'set-cookie': cookie } : {});
@@ -473,6 +483,16 @@ const parentRoutes = {
   },
 };
 
+// Solo la primera cuenta, la que administra la app.
+const adminRoutes = {
+  'GET /api/monitor': async ({ db, now }) => json(await monitor(db, now)),
+
+  'POST /api/issues/:id': async ({ db, id }) => {
+    const r = await db.prepare('UPDATE issues SET solved = 1 WHERE id = ? AND solved = 0').bind(id).run();
+    return r.meta.changes ? json({ ok: true }) : fail(404, 'Ese error ya no está en la lista.');
+  },
+};
+
 function match(routes, method, path) {
   const exact = routes[`${method} ${path}`];
   if (exact) return { run: exact };
@@ -495,17 +515,20 @@ export async function handle(request, env, now = Date.now()) {
   const find = (routes) => match(routes, method, url.pathname);
 
   const open = find(publicRoutes);
-  const route = open ?? find(userRoutes) ?? find(kidRoutes) ?? find(parentRoutes);
+  const route = open ?? find(userRoutes) ?? find(kidRoutes) ?? find(parentRoutes) ?? find(adminRoutes);
   if (!route) return fail(404, 'Ruta inexistente.');
   if (!open) {
     if (!me) return fail(401, 'Sesión requerida.');
-    if ((find(kidRoutes) && me.role !== 'kid') || (find(parentRoutes) && me.role !== 'parent')) return fail(403, 'No tenés permiso para hacer eso.');
+    if ((find(kidRoutes) && me.role !== 'kid') || (find(parentRoutes) && me.role !== 'parent') || (find(adminRoutes) && !me.admin)) return fail(403, 'No tenés permiso para hacer eso.');
   }
   try {
     const body = method === 'GET' ? null : await readBody(request);
     return await route.run({ request, env, db, me, session, now, body, id: route.id });
   } catch (e) {
     if (e instanceof check.BadRequest) return fail(400, e.message);
+    // Se anota para el control de la app. Si lo que falla es la base, queda igual en los registros de Cloudflare.
+    const place = `${method} ${url.pathname.replace(/^(\/api\/[a-z]+)\/.+/, '$1')}`;
+    await saveIssue(db, { side: 'servidor', text: String(e?.message ?? e), place, user: me?.id }, now).catch(() => {});
     throw e;
   }
 }

@@ -100,6 +100,21 @@ const TABLES = [
   )`,
   `CREATE TABLE IF NOT EXISTS practice_days (kid_id TEXT NOT NULL, date TEXT NOT NULL, n INTEGER NOT NULL, ok INTEGER NOT NULL, PRIMARY KEY (kid_id, date))`,
   `CREATE TABLE IF NOT EXISTS songs (kid_id TEXT PRIMARY KEY, song TEXT NOT NULL)`,
+  // Para el control de la app. device y screen son una descripción corta ("Android, Brave" y "360×612"): alcanzan para repetir un problema.
+  `CREATE TABLE IF NOT EXISTS opens (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id TEXT NOT NULL, at INTEGER NOT NULL, ms INTEGER, device TEXT NOT NULL, screen TEXT NOT NULL)`,
+  `CREATE INDEX IF NOT EXISTS opens_by_date ON opens (at)`,
+  `CREATE TABLE IF NOT EXISTS issues (
+    id TEXT PRIMARY KEY,
+    side TEXT NOT NULL,
+    text TEXT NOT NULL,
+    place TEXT NOT NULL,
+    device TEXT NOT NULL,
+    user_id TEXT,
+    n INTEGER NOT NULL,
+    first_at INTEGER NOT NULL,
+    last_at INTEGER NOT NULL,
+    solved INTEGER NOT NULL DEFAULT 0
+  )`,
   `CREATE UNIQUE INDEX IF NOT EXISTS one_active_goal ON goals (status) WHERE status = 'active'`,
 ];
 

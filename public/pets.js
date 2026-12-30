@@ -45,6 +45,11 @@ const FIXED = { K: '#2a2233', E: '#17131f', P: '#ff9db5', N: '#4a2b2b', R: '#e03
 
 export const petName = (species) => PETS[species].name;
 
+const drawing = (rects, w, h) => `<svg viewBox="0 0 ${w} ${h}" aria-hidden="true">${rects}</svg>`;
+const COIN = ['..KKKK..', '.KYYYYK.', 'KYHDDYYK', 'KYHDDYYK', 'KYYDDYYK', 'KYYDDYYK', '.KYYYYK.', '..KKKK..'];
+export const coinSvg = () =>
+  drawing(COIN.flatMap((row, y) => [...row].map((c, x) => (c === '.' ? '' : `<rect x="${x}" y="${y}" width="1.03" height="1.03" fill="${{ ...FIXED, D: '#c98a00' }[c]}"/>`))).join(''), 8, 8);
+
 /** Dibujo SVG de la mascota en una etapa (0 = huevo). La bufanda se conserva en las etapas siguientes. */
 export function petSvg(species, stage, size = 128) {
   const pet = PETS[species];

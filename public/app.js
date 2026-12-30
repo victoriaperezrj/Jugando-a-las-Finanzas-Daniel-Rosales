@@ -1,13 +1,14 @@
 import { YEAR, MONTHS, MODULE_IDS, bases, calc, hourAt, ipcKey, ipcName, modulePrize, nextIndex, startIndex } from './calc.js';
 import { LESSONS, MODULES } from './lessons.js';
 import { ALL_DAYS, ICONS, MOMENTS, SPECIES, SUGGESTED, isDue, stage } from './stars.js';
-import { petName, petSvg } from './pets.js';
+import { coinSvg, petName, petSvg } from './pets.js';
 import { $, $$, esc } from './dom.js';
 import { ICON, TIPS, CONCEPTS, exercise, lessonFor, levelOf, reviewFor, titleOf } from './practice.js';
 import { hideFull, startLesson } from './lesson.js';
 import { celebrate, primeAudio } from './party.js';
 import { songUrls } from './song.js';
 import { cleanCode, codeInLink, suggestCode } from './code.js';
+import { controlHead, controlHtml, issuesText } from './control.js';
 
 const POLL_MS = 30_000;
 const COLORS = ['var(--ca)', 'var(--fe)', 'var(--up)', 'var(--dn)'];
@@ -27,6 +28,9 @@ let editingTask = null;
 let fresh = null; // { name, code } recién guardado: el servidor no vuelve a mostrar la clave
 let choosingPet = false;
 let tab = ''; // sección abierta en el celular
+let control = null; // uso y errores, solo para quien administra
+let controlAt = 0;
+let openMs = null; // lo que tardó en aparecer la primera pantalla
 
 // ---------- Servidor ----------
 class ApiError extends Error {
@@ -49,11 +53,14 @@ async function api(method, path, body) {
       body: method === 'GET' ? undefined : JSON.stringify(body ?? {}),
     });
   } catch {
+    if (limit.signal.aborted) window.jf.report('El servidor no contestó en 15 segundos', `${method} ${path.split('/')[0]}`);
     throw new ApiError(0, { error: 'Sin conexión. Revisá internet y probá de nuevo.' });
   } finally {
     clearTimeout(timer);
   }
   const data = await res.json().catch(() => ({}));
+  // Las fallas de la app las anota el servidor; esto es para cuando no llegó ni a responder.
+  if (res.status >= 500 && !data.error) window.jf.report(`El servidor respondió ${res.status}`, `${method} ${path.split('/')[0]}`);
   if (!res.ok) throw new ApiError(res.status, data);
   return data;
 }
@@ -97,6 +104,7 @@ async function refresh() {
       render();
     }
     if (isParent()) renderVisits();
+    loadControl();
   } catch (e) {
     if (e.status === 401) return showGate();
     $('#sync').textContent = 'Sin conexión: puede haber cambios que no ves';
@@ -109,16 +117,26 @@ async function refresh() {
 const linkCode = () => codeInLink(location.hash);
 const dropHash = () => history.replaceState(null, '', location.pathname);
 
-$('#band').innerHTML = SPECIES.map((s, i) => `<span style="--i:${i}">${petSvg(s, 1, 68)}</span>`).join('');
+// La escena de la entrada: el carpincho con la moneda, y los demás a los costados (en pantallas angostas quedan dos).
+$('#cast').innerHTML = ['panda', 'gato', 'carpincho', 'zorro', 'conejo'].map((s) => `<span class="${s === 'carpincho' ? 'lead' : ''}">${s === 'carpincho' ? `<i>${coinSvg()}</i>` : ''}${petSvg(s, 1)}</span>`).join('');
+
+/** La primera pantalla ya está a la vista. */
+function shown() {
+  if (window.jf.ready) return;
+  window.jf.ready = true;
+  if (!document.hidden) openMs = Math.round(performance.now());
+}
 
 const gateHtml = (mode, title, html) => {
   $('#gateform').dataset.mode = mode;
   $('#gatetitle').textContent = title;
   $('#gateform').innerHTML = html;
+  $('#gate').classList.toggle('compact', mode === 'setup');
   scrollTo(0, 0);
+  shown();
 };
 const BRAND = 'Jugando a las finanzas';
-const codeInput = (attrs = '') => `<input name="code" class="pin" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="off" ${attrs}>`;
+const codeInput = (attrs = '') => `<input name="code" class="pin" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="off" enterkeyhint="go" ${attrs}>`;
 // Se escribe oculta; “Ver” sirve para controlarla antes de entrar.
 const secretCode = `<span class="peek">${codeInput('id="code" type="password" required')}<button type="button" id="peek" aria-pressed="false">Ver</button></span>`;
 const errorLine = (text = '') => `<p class="dn" id="gerr" role="alert">${esc(text)}</p>`;
@@ -171,12 +189,13 @@ function showLogin(code) {
   gateHtml(
     'login',
     BRAND,
-    `<label for="code">Tu clave</label>${secretCode}
+    `<label for="code">Poné tu clave</label>${secretCode}
      ${errorLine()}<button class="pri" type="submit">Entrar</button>
      <p class="mut small-t">La ponés una sola vez en este dispositivo. Si no tenés, te la da un adulto de tu familia.</p>`,
   );
   $('#gateform input').value = code;
-  $('#gateform input').focus();
+  // Con el dedo, que el teclado no tape la entrada antes de verla.
+  if (!matchMedia('(pointer: coarse)').matches) $('#gateform input').focus();
 }
 
 async function enter() {
@@ -184,6 +203,8 @@ async function enter() {
   editing = null;
   editingTask = null;
   choosingPet = false;
+  control = null;
+  controlAt = 0;
   tab = '';
   $('#uadult').checked = false; // lo confirma cada persona que entra
   resetUserForm();
@@ -204,7 +225,32 @@ function openApp() {
   $('#app').hidden = false;
   openSection();
   scrollTo(0, 0);
+  shown();
+  api('POST', 'opened', { ms: openMs, device: window.jf.device(), screen: window.jf.screen() }).catch(() => {});
+  openMs = null;
 }
+
+/** Uso y errores, como mucho una vez por minuto. */
+async function loadControl(force) {
+  if (!S?.me.admin || (!force && Date.now() - controlAt < 60_000)) return;
+  controlAt = Date.now();
+  try {
+    control = await api('GET', 'monitor');
+  } catch {
+    controlAt = 0;
+  }
+  if (!S) return;
+  renderHello();
+  renderControl();
+}
+
+function renderControl() {
+  $('#control').hidden = !S.me.admin || !control;
+  $('#control').innerHTML = control && S.me.admin ? controlHtml(control) : '';
+}
+
+// Al escribir en el celular la escena se achica, para que el campo y el botón queden arriba del teclado. No vuelve a crecer: movería el botón justo al tocarlo.
+$('#gateform').addEventListener('focusin', (e) => e.target.matches('input') && matchMedia('(pointer: coarse)').matches && $('#gate').classList.add('compact'));
 
 const listNames = (people) => new Intl.ListFormat('es').format(people.map((p) => p.name));
 if (navigator.standalone || matchMedia('(display-mode: standalone)').matches) $('#install').remove();
@@ -383,7 +429,6 @@ function renderTick() {
   $('#tick').innerHTML = parts.join('');
 }
 
-/** Lo que falta para arrancar. Desaparece solo cuando está todo. */
 /** Inicio de los adultos: saludo, lo próximo que hay que transferir y los dos accesos que no están en la barra. */
 function renderHello() {
   if (!isParent()) return;
@@ -393,9 +438,12 @@ function renderHello() {
     S.kids.length && month < 12
       ? `<p>Próxima transferencia, ${day(month)}</p><div class="big">${fmt(due.reduce((a, k) => a + nextAmount(k.id), 0))}</div><p>${due.length > 1 ? 'Entre' : 'Para'} ${esc(listNames(due))}.</p>`
       : '<p>Acá vas a ver la mensualidad de los chicos y cómo vienen aprendiendo.</p>';
-  $('#hello').innerHTML = `<h2>¡Hola, ${esc(S.me.name)}!</h2>${money}<div class="acts"><button type="button" class="pri" id="applink">Compartir la app</button><button type="button" data-uedit="${S.me.id}">Cambiar mi clave</button></div>`;
+  // A quien administra le importa cómo anda la app; la plata de cada chico la ve igual, en su tarjeta.
+  const head = !S.me.admin ? money : control ? controlHead(control) : '<p>Buscando cómo anda la app…</p>';
+  $('#hello').innerHTML = `<h2>¡Hola, ${esc(S.me.name)}!</h2>${head}<div class="acts"><button type="button" class="pri" id="applink">Compartir la app</button><button type="button" data-uedit="${S.me.id}">Cambiar mi clave</button></div>`;
 }
 
+/** Lo que falta para arrancar. Desaparece solo cuando está todo. */
 function renderSteps() {
   if (!isParent()) return;
   const pending = S.people.filter((p) => !p.code);
@@ -1165,6 +1213,8 @@ document.addEventListener('click', async (e) => {
   if (!b) return;
   const d = b.dataset;
   if (b.id === 'retry') return showGate();
+  if (b.id === 'copyissues') return copy(issuesText(control), 'Errores copiados');
+  if (d.solved) return (await act(() => api('POST', `issues/${d.solved}`), 'Listo. Si vuelve a pasar, aparece de nuevo.')) && loadControl(true);
   if (b.id === 'suggestcode') return ($('#ucode').value = suggestCode());
   if (b.id === 'peek') {
     const input = $('#gateform [name=code]');
