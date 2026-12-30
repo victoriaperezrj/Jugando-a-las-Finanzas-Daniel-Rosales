@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { family, takeExam } from './helpers.js';
-import { CONCEPTS, ICON, TIPS, answerText, exercise, isRight, lessonFor, levelOf, reviewFor } from '../public/practice.js';
+import { CONCEPTS, ICON, TIPS, answerText, exercise, isRight, lessonFor, levelOf, reviewFor, weakest } from '../public/practice.js';
 import { songFrom, songUrls } from '../public/song.js';
 import { streakOf } from '../src/api.js';
 import { QUIZ } from '../src/quiz.js';
@@ -131,4 +131,12 @@ test('canción para festejar: solo links de YouTube o Spotify, y cada chico reci
   assert.equal((await learned(parent, kids[1].id)).song, null);
   await set(parent, '');
   assert.equal((await learned(parent, kids[0].id)).song, null);
+});
+
+test('lo que más le cuesta sale primero, y un error suelto no alcanza', () => {
+  const c = (...last) => ({ last });
+  assert.deepEqual(weakest({ ipc: c(1, 0, 0, 1, 0), deuda: c(1, 1, 1, 0), inflacion: c(1, 1, 1, 0, 0), meta: c(1, 1, 1, 1, 0), interes: c(0, 0) }), ['ipc', 'inflacion', 'deuda']);
+  // Cuentan las últimas cinco: lo que ya mejoró sale de la lista.
+  assert.deepEqual(weakest({ ipc: c(1, 1, 1, 1, 1, 0, 0, 0, 0) }), []);
+  assert.deepEqual(weakest({}), []);
 });
