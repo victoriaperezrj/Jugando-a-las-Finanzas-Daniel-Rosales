@@ -27,7 +27,11 @@
 - **La práctica y el examen no se mezclan.** Las lecciones muestran la respuesta en el momento, porque así se aprende. Por eso no dan plata y sus preguntas no son las del examen.
 - **El nivel de un tema sale de las últimas cinco respuestas**, no de todas. Si un chico aprendió algo que antes no le salía, se nota enseguida.
 - **Los adultos ven el error, no solo el porcentaje.** “Respondió esto y era esto otro” sirve para ayudar; un 60% no. Al chico se le muestra qué tema repasar, sin la pregunta ni la respuesta del examen.
-- **Se adapta sin IA.** El repaso se arma con las respuestas de cada chico. No tiene costo, no manda datos de menores a otro servicio y siempre explica lo mismo de la misma forma. Un tutor que converse sería un paso aparte.
+- **Cada lección se arma según cómo viene el tema.** Nuevo o difícil: preguntas de base y números chicos. En camino: un desafío al final. Sabido: dos desafíos y sin explicación previa. Así no se aburre el que va adelante ni se frustra el que recién arranca.
+- **Lo que cuesta va antes que lo nuevo, una vez por día.** Si se insistiera más, un tema difícil trabaría todo el camino. Un tema sabido que lleva una semana sin uso vuelve para refrescarlo.
+- **La racha perdona una falta por semana.** Tiene que invitar a volver, no dar miedo a perderla.
+- **La racha en equipo dice cuántos practicaron, no quién falta.** Los hermanos colaboran y nadie queda señalado. Por lo mismo no hay tabla de posiciones, vidas que se agotan ni avisos que den culpa.
+- **Se adapta sin IA.** La lección y el repaso se arman con las respuestas de cada chico. No tiene costo, no manda datos de menores a otro servicio y siempre explica lo mismo de la misma forma. Un tutor que converse sería un paso aparte.
 - **Las respuestas esperan en el celular** hasta que el servidor confirma que las recibió. Quedarse sin internet no borra una lección.
 - **La canción no se guarda en la app.** Una grabación tiene dueño y este repositorio es público, así que se guarda solo el link y suena en el reproductor oficial, cuando el chico toca el botón. El ritmo que arranca solo es propio.
 
@@ -36,6 +40,7 @@
 - **Las estrellas no se convierten en plata.** Pagar cada tarea de la casa convierte la ayuda en una negociación. La plata sigue dependiendo de las reglas de la mensualidad, y las estrellas dan una mascota que crece y una salida en familia.
 - **La meta es de todos.** Suma las estrellas de los hermanos, así colaboran en lugar de competir. Cada chico ve el total, pero no el detalle de los demás.
 - **La mascota no se enferma ni retrocede.** Un día sin tareas no castiga.
+- **Los accesorios se abren aprendiendo.** Dependen de cuántas respuestas bien lleva cada chico; no se compran, no se pierden y el servidor controla que estén abiertos.
 - **Se marca solo el día de hoy** y sin aprobación de un adulto, que puede ver todo y desmarcar. Pedir permiso por cada cepillado de dientes haría que se deje de usar.
 - **Es opcional.** Hasta que un adulto carga tareas o una meta, los chicos ven solo su mascota, que eligen al entrar por primera vez.
 
@@ -64,7 +69,9 @@
 - **Nombre, modo de pantalla y salida van en un solo menú** para que el encabezado del celular sea de un renglón.
 - **Sin funciones de JavaScript recientes** (`structuredClone`, `findLast`, `Object.hasOwn`, `.at`): los navegadores de algunos celulares van varios años atrás. Lo controla `test/theme.test.js`.
 - **La mascota se elige adentro**, en el mismo panel del saludo, la primera vez.
-- **"Para arrancar"** les muestra a los adultos qué falta (chicos, claves, tareas) y desaparece cuando está todo.
+- **La clave se puede guardar en el celular**: el campo se lo indica al navegador. Quien la olvida depende de que otra persona se la cambie.
+- **La primera pantalla no espera a otro sitio.** Las letras están en la app, los módulos se piden todos juntos y lo que no depende de otra respuesta se consulta a la vez, porque la base puede estar en otro continente. `test/speed.test.js` controla las idas y vueltas.
+- **"Para arrancar"** les muestra a los adultos qué falta (chicos, claves, tareas, meta familiar) y desaparece cuando está todo.
 
 ## Control de la app
 

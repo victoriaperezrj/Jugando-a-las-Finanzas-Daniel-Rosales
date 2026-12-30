@@ -2,6 +2,7 @@
 // Lo que sale mal vuelve al final hasta que sale bien; cuenta la primera respuesta.
 import { $, $$, esc } from './dom.js';
 import { answerText, isRight } from './practice.js';
+import { LESSONS } from './lessons.js';
 
 const box = $('#lesson');
 let now = null; // { exercises, intro, pet, onAnswer, onEnd, queue, done, first, pick, checked }
@@ -68,11 +69,12 @@ function next() {
   now.shown ??= new Map();
   if (ex.options && !now.shown.has(ex.id)) now.shown.set(ex.id, ex.fixed ? ex.options : [...ex.options].sort(() => Math.random() - 0.5));
   const again = now.seen.has(ex.id);
+  const { text, example } = LESSONS[ex.concept];
   const body = ex.options
     ? `<div class="lopts" role="group" aria-labelledby="lq">${now.shown.get(ex.id).map((o) => `<button type="button" data-pick="${esc(o)}" aria-pressed="false">${esc(o)}</button>`).join('')}</div>`
     : `<label class="lnum"><span class="sr">Tu respuesta</span>${ex.unit === '$' || ex.unit === 'US$' ? `<span>${ex.unit}</span>` : ''}<input id="lnum" inputmode="numeric" autocomplete="off" maxlength="12" enterkeyhint="done">${ex.unit === '$' || ex.unit === 'US$' ? '' : `<span>${ex.unit}</span>`}</label>`;
   showFull(
-    `${top()}<form class="lform"><div class="lmain">${again ? '<p class="lagain">Otra vuelta a esta</p>' : ''}<h2 id="lq" tabindex="-1">${esc(ex.q)}</h2>${body}</div>
+    `${top()}<form class="lform"><div class="lmain">${again ? `<p class="lagain">Otra vuelta a esta</p><details class="more"><summary>Repasar la explicación</summary><p>${esc(text)}</p><p>${esc(example)}</p></details>` : ''}<h2 id="lq" tabindex="-1">${esc(ex.q)}</h2>${body}</div>
      <div class="lfoot" id="lfoot"><div id="lres" role="status"></div><button type="submit" class="pri" disabled>Comprobar</button></div></form>`,
     now.title,
   );

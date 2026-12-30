@@ -8,18 +8,29 @@ export const ALL_DAYS = 127; // un bit por día, domingo = 1
 
 /** Estrellas acumuladas que hacen falta para cada etapa. */
 export const STAGES = [
-  { from: 0, name: 'Huevo' },
-  { from: 10, name: 'Recién nacida' },
-  { from: 60, name: 'Con bufanda' },
-  { from: 180, name: 'Con gorro' },
-  { from: 400, name: 'Con corona' },
-  { from: 800, name: 'Leyenda' },
+  { from: 0, name: 'Recién llegada' },
+  { from: 10, name: 'Con bufanda', gift: 'la bufanda' },
+  { from: 60, name: 'Con gorro', gift: 'el gorro' },
+  { from: 180, name: 'Con corona', gift: 'la corona' },
+  { from: 400, name: 'Leyenda', gift: 'ser leyenda' },
 ];
+
+/** Accesorios de la mascota: se abren con respuestas bien en la práctica. No cuestan plata ni se pierden. */
+export const WEARS = [
+  { id: 'lentes', name: 'Lentes', from: 10 },
+  { id: 'mono', name: 'Moño', from: 25 },
+  { id: 'gorra', name: 'Gorra', from: 40 },
+  { id: 'camiseta', name: 'Camiseta', from: 60 },
+  { id: 'auriculares', name: 'Auriculares', from: 90 },
+  { id: 'capa', name: 'Capa', from: 130 },
+  { id: 'alas', name: 'Alas', from: 180 },
+];
+export const nextWear = (right) => WEARS.find((w) => w.from > right) ?? null;
 
 export function stage(total) {
   const i = STAGES.filter((s) => total >= s.from).length - 1;
   const next = STAGES[i + 1];
-  return { i, name: STAGES[i].name, missing: next ? next.from - total : 0, pct: next ? ((total - STAGES[i].from) / (next.from - STAGES[i].from)) * 100 : 100 };
+  return { i, name: STAGES[i].name, gift: next?.gift, missing: next ? next.from - total : 0, pct: next ? ((total - STAGES[i].from) / (next.from - STAGES[i].from)) * 100 : 100 };
 }
 
 export const weekdayBit = (date) => 1 << new Date(`${date}T00:00:00Z`).getUTCDay();

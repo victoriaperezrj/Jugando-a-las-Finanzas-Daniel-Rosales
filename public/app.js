@@ -1,10 +1,10 @@
 import { YEAR, MONTHS, MODULE_IDS, bases, calc, hourAt, ipcKey, ipcName, modulePrize, nextIndex, startIndex } from './calc.js';
 import { LESSONS, MODULES } from './lessons.js';
-import { ALL_DAYS, ICONS, MOMENTS, SPECIES, SUGGESTED, isDue, stage } from './stars.js';
+import { ALL_DAYS, ICONS, MOMENTS, SPECIES, SUGGESTED, WEARS, isDue, nextWear, stage } from './stars.js';
 import { coinSvg, petName, petSvg } from './pets.js';
 import { $, $$, esc } from './dom.js';
-import { ICON, TIPS, CONCEPTS, exercise, lessonFor, levelOf, reviewFor, titleOf, weakest } from './practice.js';
-import { hideFull, startLesson } from './lesson.js';
+import { ICON, TIPS, CONCEPTS, exercise, isStale, lessonFor, levelOf, nextOf, reviewFor, titleOf, weakest } from './practice.js';
+import { closeFull, hideFull, showFull, startLesson } from './lesson.js';
 import { celebrate, primeAudio } from './party.js';
 import { songUrls } from './song.js';
 import { cleanCode, codeInLink, suggestCode } from './code.js';
@@ -26,7 +26,6 @@ let examResult = null;
 let editing = null; // persona que se está editando en Familia
 let editingTask = null;
 let fresh = null; // { name, code } recién guardado: el servidor no vuelve a mostrar la clave
-let choosingPet = false;
 let tab = ''; // sección abierta en el celular
 let control = null; // uso y errores, solo para quien administra
 let controlAt = 0;
@@ -90,9 +89,9 @@ async function act(fn, ok) {
   }
 }
 
-async function refresh() {
+async function refresh(ahead) {
   try {
-    const data = await api('GET', 'state');
+    const data = ahead ?? (await api('GET', 'state'));
     $('#sync').textContent = `Actualizado ${time(Date.now())}`;
     $('#sync').classList.remove('off');
     const { visits, ...rest } = data;
@@ -118,7 +117,7 @@ const linkCode = () => codeInLink(location.hash);
 const dropHash = () => history.replaceState(null, '', location.pathname);
 
 // La escena de la entrada: el carpincho con la moneda, y los demás a los costados (en pantallas angostas quedan dos).
-$('#cast').innerHTML = ['panda', 'gato', 'carpincho', 'zorro', 'conejo'].map((s) => `<span class="${s === 'carpincho' ? 'lead' : ''}">${s === 'carpincho' ? `<i>${coinSvg()}</i>` : ''}${petSvg(s, 1)}</span>`).join('');
+$('#cast').innerHTML = ['panda', 'gato', 'carpincho', 'zorro', 'conejo'].map((s) => `<span class="${s === 'carpincho' ? 'lead' : ''}">${s === 'carpincho' ? `<i>${coinSvg()}</i>` : ''}${petSvg(s, 0)}</span>`).join('');
 
 /** La primera pantalla ya está a la vista. */
 function shown() {
@@ -136,15 +135,18 @@ const gateHtml = (mode, title, html) => {
   shown();
 };
 const BRAND = 'Jugando a las finanzas';
-const codeInput = (attrs = '') => `<input name="code" class="pin" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="off" enterkeyhint="go" ${attrs}>`;
+// Que el celular ofrezca guardar la clave: quien la olvida depende de que otra persona se la cambie.
+const codeInput = (attrs) => `<input name="code" class="pin" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="go" ${attrs}>`;
 // Se escribe oculta; “Ver” sirve para controlarla antes de entrar.
-const secretCode = `<span class="peek">${codeInput('id="code" type="password" required')}<button type="button" id="peek" aria-pressed="false">Ver</button></span>`;
+const secretCode = `<span class="peek">${codeInput('id="code" type="password" autocomplete="current-password" required')}<button type="button" id="peek" aria-pressed="false">Ver</button></span>`;
 const errorLine = (text = '') => `<p class="dn" id="gerr" role="alert">${esc(text)}</p>`;
 const waitText = (seconds) => (seconds ? ` Faltan ${seconds < 90 ? `${seconds} segundos` : `${Math.ceil(seconds / 60)} minutos`}.` : '');
 const failText = (e) => e.message + waitText(e.data?.retryInSeconds);
 const CODE_HINT = 'La que quieras: números, letras o las dos cosas, tan larga como quieras. Un teléfono o un cumpleaños sirven, pero los conoce toda la familia.';
 
-async function showGate() {
+/** Al abrir, los datos se piden junto con la sesión: si ya estaba adentro, se ahorra una ida y vuelta. */
+async function showGate(opening) {
+  const ahead = opening === true && api('GET', 'state').catch(() => null);
   hideFull();
   S = null;
   fresh = null;
@@ -155,12 +157,14 @@ async function showGate() {
   stopTeam();
   $('#app').hidden = true;
   $('#gate').hidden = false;
-  let s;
-  try {
-    s = await api('GET', 'session');
-  } catch (e) {
-    return showRetry(e.message);
+  const asked = api('GET', 'session').catch((e) => ({ error: e.message }));
+  const data = await ahead;
+  if (data) {
+    if (linkCode()) dropHash();
+    return enter(data);
   }
+  const s = await asked;
+  if (s.error) return showRetry(s.error);
   if (s.state === 'setup') return showSetup(s.canSetup);
   const code = linkCode();
   if (code) dropHash();
@@ -177,7 +181,7 @@ function showSetup(ready) {
     `<p class="mut">Creá la cuenta de quien va a administrar la app. Después vas a poder agregar a la familia.</p>
      <label>Código de instalación<input name="setup" type="password" autocomplete="off" required></label>
      <label>Tu nombre<input name="name" maxlength="40" autocomplete="given-name" required></label>
-     <label>Tu clave para entrar${codeInput('required')}</label>
+     <label>Tu clave para entrar${codeInput('autocomplete="new-password" required')}</label>
      <p class="mut small-t">${CODE_HINT}</p>
      <label class="check"><input type="checkbox" name="adult" required><span>Soy mayor de 18 años</span></label>
      ${errorLine()}<button class="pri" type="submit">Crear cuenta</button>`,
@@ -198,17 +202,16 @@ function showLogin(code) {
   if (!matchMedia('(pointer: coarse)').matches) $('#gateform input').focus();
 }
 
-async function enter() {
+async function enter(data) {
   curMod = null;
   editing = null;
   editingTask = null;
-  choosingPet = false;
   control = null;
   controlAt = 0;
   tab = '';
   $('#uadult').checked = false; // lo confirma cada persona que entra
   resetUserForm();
-  await refresh();
+  await refresh(data);
   if (!S) {
     // Se cortó la conexión justo al entrar: la sesión ya está abierta, alcanza con reintentar.
     if (!$('#gateform').querySelector('[type=submit]:enabled, #retry')) showRetry('Sin conexión. Revisá internet y probá de nuevo.');
@@ -260,6 +263,8 @@ $('#gateform').addEventListener('submit', async (e) => {
   const f = e.target;
   const btn = f.querySelector('[type=submit]');
   btn.disabled = true;
+  // Los navegadores ofrecen guardar la clave solo si el campo está oculto al enviar.
+  if (f.dataset.mode === 'login') f.querySelector('.pin').type = 'password';
   try {
     const { adult, ...body } = Object.fromEntries(new FormData(f));
     await api('POST', f.dataset.mode, adult ? { ...body, adult: true } : body);
@@ -451,6 +456,7 @@ function renderSteps() {
     [S.kids.length > 0, 'Agregar a los chicos', '<a href="#familia" class="btn small">Agregar</a>'],
     [!pending.length, pending.length ? `Ponerle una clave a ${esc(listNames(pending))} para que pueda${pending.length > 1 ? 'n' : ''} entrar` : 'Todos tienen su clave', '<a href="#familia" class="btn small">Poner claves</a>'],
     [S.stars.tasks.length > 0, 'Cargar las tareas que dan estrellas', S.kids.length ? '<a href="#tareas" class="btn small">Ver tareas</a>' : ''],
+    [!!S.stars.goal || S.stars.achieved.length > 0, 'Elegir una meta para juntar estrellas entre todos', S.stars.tasks.length ? '<button type="button" class="small" data-goalform>Crear meta</button>' : ''],
   ];
   const ready = steps.filter(([done]) => done).length;
   const missing = ready < steps.length;
@@ -701,40 +707,53 @@ function saveConfig() {
 }
 
 // ---------- Aprender ----------
-const speciesHtml = (current) => `<div class="species">${SPECIES.map((s) => `<button type="button" data-pet="${s}" aria-pressed="${s === current}">${petSvg(s, 1, 64)}<span>${petName(s)}</span></button>`).join('')}</div>`;
-const petOf = (kid) => S.stars.pets.find((p) => p.kid === kid)?.species;
-const petPic = (kid, size) => petSvg(petOf(kid) ?? 'carpincho', petOf(kid) ? Math.max(1, stage(S.stars.totals.find((t) => t.kid === kid)?.stars ?? 0).i) : 1, size);
+const speciesHtml = (current) => `<div class="species">${SPECIES.map((s) => `<button type="button" data-pet="${s}" aria-pressed="${s === current}">${petSvg(s, 0, 64)}<span>${petName(s)}</span></button>`).join('')}</div>`;
+const petOf = (kid) => S.stars.pets.find((p) => p.kid === kid);
+const starsOf = (kid) => S.stars.totals.find((t) => t.kid === kid)?.stars ?? 0;
+const petPic = (kid, size, wear = petOf(kid)?.wear) => (petOf(kid) ? petSvg(petOf(kid).species, stage(starsOf(kid)).i, size, wear) : petSvg('carpincho', 0, size));
+const need = (n) => (n === 1 ? 'falta 1 respuesta bien' : `faltan ${n} respuestas bien`);
 const levelIn = (kid, concept) => levelOf(S.learn[kid].concepts[concept]);
 const withLevel = (kid, level) => CONCEPTS.filter((c) => levelIn(kid, c) === level);
 const LEVEL_TEXT = { kid: { nuevo: '', cuesta: 'Para repasar', camino: 'En camino', firme: 'Ya lo sabés' }, parent: { nuevo: 'Sin empezar', cuesta: 'Le cuesta', camino: 'En camino', firme: 'Lo maneja' } };
 
-/** El próximo paso: temas nuevos del nivel actual, después los que cuestan y al final el examen (null). */
-function nextConcept(kid) {
-  const i = MODULE_IDS.findIndex((id, j) => unlocked(kid, j) && !passedAttempt(kid, id));
-  if (i < 0) return null;
-  const { cards } = MODULES[i];
-  return cards.find((c) => levelIn(kid, c) === 'nuevo') ?? cards.find((c) => levelIn(kid, c) === 'cuesta') ?? null;
-}
+/** El nivel en el que está: el primero abierto sin aprobar, o -1 si ya aprobó los que tiene abiertos. */
+const levelNow = (kid) => MODULE_IDS.findIndex((id, j) => unlocked(kid, j) && !passedAttempt(kid, id));
+/** El próximo tema a su medida, o null si ya puede rendir el examen. */
+const nextConcept = (kid) => nextOf(MODULES[levelNow(kid)]?.cards ?? CONCEPTS, S.learn[kid].concepts, S.today);
+const stale = (kid, concept) => isStale(S.learn[kid].concepts[concept], S.today);
 
 function weekDots(kid) {
   const days = Array.from({ length: 7 }, (_, i) => new Date(Date.parse(S.today) - (6 - i) * 864e5).toISOString().slice(0, 10));
   const on = new Set(S.learn[kid].week.map((d) => d.date));
   return `<div class="dots" role="img" aria-label="Practicó ${on.size} de los últimos 7 días">${days.map((d) => `<span class="${on.has(d) ? 'on' : ''}"><i>${on.has(d) ? '✓' : ''}</i>${DAY_NAMES[new Date(d).getUTCDay()]}</span>`).join('')}</div>`;
 }
+const teamText = () => {
+  const { kids, today, streak } = S.team;
+  const now = today >= kids ? 'Hoy ya practicaron todos.' : `Hoy practicaron ${today} de ${kids}.`;
+  return streak ? `🤝 Racha en equipo: <b>${streak} ${streak === 1 ? 'día' : 'días'}</b>. ${now}` : `🤝 La racha en equipo arranca el día que practiquen todos. ${now}`;
+};
 const streakText = (n) => (n ? `🔥 ${n} ${n === 1 ? 'día' : 'días'} de racha` : 'Sin racha todavía');
 
 function dailyHtml(k) {
   const { streak, week } = S.learn[k.id];
   const today = week.some((d) => d.date === S.today);
   const next = nextConcept(k.id);
+  const verb = next && (levelIn(k.id, next) === 'cuesta' ? 'Reforzar' : stale(k.id, next) ? 'Refrescar' : null);
+  const i = levelNow(k.id);
+  const ready = !next && i >= 0 && !attemptsOf(k.id, MODULE_IDS[i]).some((a) => a.date === S.today);
+  const { right } = S.learn[k.id];
+  const gift = nextWear(right);
+  const pet = petOf(k.id);
+  const waiting = pet && !pet.wear ? WEARS.filter((w) => w.from <= right).length : 0;
   const known = CONCEPTS.length - withLevel(k.id, 'nuevo').length;
   const hello = `<h2>¡Hola, ${esc(k.name)}!</h2>`;
   if (!petOf(k.id)) return `<div class="daily hero">${hello}<p>Elegí quién te acompaña en el juego. Crece con cada lección y cada tarea.</p>${speciesHtml()}</div>`;
-  const stars = S.stars.totals.find((t) => t.kid === k.id)?.stars ?? 0;
-  return `<div class="daily hero">${hello}<div class="lsay"><span class="sprite">${petPic(k.id, 96)}</span><p class="bubble">${today ? (streak > 1 ? `¡Ya practicamos hoy! Van ${streak} días seguidos.` : '¡Ya practicamos hoy! Mañana seguimos la racha.') : streak ? `Llevamos ${streak} ${streak === 1 ? 'día' : 'días'}. ¿Hacemos una lección para no cortar la racha?` : 'Una lección son 5 ejercicios. ¿Arrancamos?'}</p></div>
-    <ul class="trio"><li><b>${streak}</b>${streak === 1 ? 'día' : 'días'} de racha</li><li><b>${stars.toLocaleString('es-AR')}</b>${stars === 1 ? 'estrella' : 'estrellas'}</li><li><b>${withLevel(k.id, 'firme').length}</b>de ${CONCEPTS.length} temas</li></ul>${weekDots(k.id)}
-    <div class="stack">${next ? `<button type="button" class="pri" data-concept="${next}">${known ? 'Seguir' : 'Empezar'}: ${titleOf(next)}</button>` : ''}${known ? `<button type="button"${next ? '' : ' class="pri"'} id="review">Repaso a tu medida</button>` : ''}</div>
-    ${today ? '' : '<p class="mut small-t">La primera lección del día da ⭐⭐ para tu mascota.</p>'}</div>`;
+  const stars = starsOf(k.id);
+  return `<div class="daily hero">${hello}<div class="lsay"><button type="button" class="sprite" data-room aria-label="Tu mascota: ${esc(pet?.name || petName(pet.species))}">${petPic(k.id, 96)}</button><p class="bubble">${today ? (streak > 1 ? `¡Ya practicamos hoy! Van ${streak} días seguidos.` : '¡Ya practicamos hoy! Mañana seguimos la racha.') : streak ? `Llevamos ${streak} ${streak === 1 ? 'día' : 'días'}. ¿Hacemos una lección?` : 'Una lección son 5 ejercicios. ¿Arrancamos?'}</p></div>
+    <ul class="trio"><li><b>${streak}</b>${streak === 1 ? 'día' : 'días'} de racha</li><li><b>${stars.toLocaleString('es-AR')}</b>${stars === 1 ? 'estrella' : 'estrellas'}</li><li><b>${withLevel(k.id, 'firme').length}</b>de ${CONCEPTS.length} temas</li></ul>${weekDots(k.id)}${S.team ? `<p class="small-t">${teamText()}</p>` : ''}
+    <div class="stack">${next ? `<button type="button" class="pri" data-concept="${next}">${verb ?? (known ? 'Seguir' : 'Empezar')}: ${titleOf(next)}</button>` : ''}${ready ? `<button type="button" class="pri" data-toexam="${i}">Rendir el examen del nivel ${i + 1}</button>` : ''}${known ? `<button type="button"${next || ready ? '' : ' class="pri"'} id="review">Repaso a tu medida</button>` : ''}</div>
+    <button type="button" class="gift" data-room><span class="sprite">${petPic(k.id, 52, (waiting ? WEARS[waiting - 1] : gift)?.id)}</span><span>${waiting ? `<b>Tenés ${waiting === 1 ? '1 accesorio' : `${waiting} accesorios`} para estrenar</b>. Elegí cuál lleva puesto.` : gift ? `<b>${gift.name}</b>: ${need(gift.from - right)}<i class="track"><b style="width:${(right / gift.from) * 100}%"></b></i>` : '<b>Abriste todos los accesorios</b>. Elegí cuál lleva puesto.'}</span></button>
+    <p class="mut small-t">${today ? '' : 'La primera lección del día da ⭐⭐. '}Podés faltar un día por semana sin perder la racha.</p></div>`;
 }
 
 /** Una frase por hijo: qué le cuesta, qué está aprendiendo y qué ya maneja. */
@@ -748,6 +767,9 @@ function progressHtml(k) {
   const [n, ok] = ['n', 'ok'].map((x) => l.week.reduce((a, d) => a + d[x], 0));
   const [first, ...others] = weakest(l.concepts);
   const parts = [['firme', good, 'ya maneja'], ['camino', mid, 'en camino'], ['cuesta', hard, hard === 1 ? 'le cuesta' : 'le cuestan'], ['nuevo', CONCEPTS.length - good - mid - hard, 'sin empezar']];
+  const next = nextConcept(k.id);
+  const how = next && (levelIn(k.id, next) === 'cuesta' ? 'otra vez, con preguntas más fáciles y números chicos' : stale(k.id, next) ? 'para refrescar, con desafíos' : 'un tema nuevo, desde lo básico');
+  const plan = `<p class="small-t">Lo que le toca ahora: ${next ? `<b>${titleOf(next)}</b>, ${how}` : '<b>rendir el examen del nivel</b>'}.</p>`;
   const focus = first
     ? `<div class="focus"><p><b>${ICON[first]} Lo que más le cuesta: ${titleOf(first)}</b> <span class="mut small-t">${rightOf(l.concepts[first])}</span></p>${others.length ? `<p class="small-t">También para reforzar: ${others.slice(0, 2).map(titleOf).join(' y ')}.</p>` : ''}<p><b>Para charlarlo en casa:</b> ${TIPS[first]}</p></div>`
     : '<p>Por ahora no hay ningún tema que le cueste.</p>';
@@ -755,7 +777,7 @@ function progressHtml(k) {
     good + mid + hard
       ? `<p>${n ? `Últimos 7 días: <b>${n}</b> ${n === 1 ? 'ejercicio' : 'ejercicios'}, <b>${Math.round((ok / n) * 100)}%</b> bien.` : 'No practicó en los últimos 7 días.'}</p>
     <div class="mbar" aria-hidden="true">${parts.map(([x, v]) => (v ? `<i class="lv-${x}" style="flex:${v}"></i>` : '')).join('')}</div>
-    <ul class="mleg" aria-label="Los ${CONCEPTS.length} temas">${parts.map(([x, v, t]) => (v ? `<li><i class="lv-${x}" aria-hidden="true"></i><b>${v}</b> ${t}</li>` : '')).join('')}</ul>${focus}
+    <ul class="mleg" aria-label="Los ${CONCEPTS.length} temas">${parts.map(([x, v, t]) => (v ? `<li><i class="lv-${x}" aria-hidden="true"></i><b>${v}</b> ${t}</li>` : '')).join('')}</ul>${focus}${plan}
     <button type="button" data-lkid="${k.id}">Ver tema por tema</button>`
       : `<p>${NOT_YET}</p>`
   }</article>`;
@@ -788,7 +810,7 @@ function insightHtml(k) {
 function renderLearnSum() {
   if (!isParent()) return;
   $('#learnsum').hidden = !S.kids.length;
-  $('#learnsum').innerHTML = `<h2>Cómo vienen aprendiendo</h2><div class="progs">${S.kids.map(progressHtml).join('')}</div>`;
+  $('#learnsum').innerHTML = `<h2>Cómo vienen aprendiendo</h2>${S.team ? `<p>${teamText()}</p>` : ''}<div class="progs">${S.kids.map(progressHtml).join('')}</div>`;
 }
 
 const TRAIL = [0, 1, 1.3, 0.3, -0.8];
@@ -806,7 +828,7 @@ function unitHtml(k, m, i) {
       const level = levelIn(k.id, c);
       const record = S.learn[k.id].concepts[c];
       const pct = record ? (record.last.reduce((a, b) => a + b, 0) / 5) * 100 : 0;
-      return `<li style="--x:${TRAIL[j]};--p:${pct}%"><button type="button" class="node lv-${level}${c === next ? ' next' : ''}" data-concept="${c}"><span class="disc" aria-hidden="true">${ICON[c]}</span><b>${titleOf(c)}</b><small>${c === next ? 'Te toca esta' : LEVEL_TEXT[S.me.role][level]}</small></button>${c === next ? `<span class="guide" aria-hidden="true">${petPic(k.id, 72)}</span>` : ''}</li>`;
+      return `<li style="--x:${TRAIL[j]};--p:${pct}%"><button type="button" class="node lv-${level}${c === next ? ' next' : ''}" data-concept="${c}"><span class="disc" aria-hidden="true">${ICON[c]}</span><b>${titleOf(c)}</b><small>${c === next ? 'Te toca esta' : stale(k.id, c) ? 'Para refrescar' : LEVEL_TEXT[S.me.role][level]}</small></button>${c === next ? `<span class="guide" aria-hidden="true">${petPic(k.id, 72)}</span>` : ''}</li>`;
     })
     .join('');
   return `<section class="unit ${st}" id="unit${i}"><button type="button" class="uhd" data-mod="${i}" aria-expanded="${open}"><span class="lv">${m.level}</span><b>${m.title}</b><span class="ubar"><i style="width:${(good / m.cards.length) * 100}%"></i></span><span class="stt">${text}</span><span class="pz">+${fmt(p?.prize ?? modulePrize(cfg, m.id))} por mes</span></button>${open ? `<ol class="trail">${nodes}</ol>${examHtml(k, m)}` : ''}</section>`;
@@ -816,8 +838,7 @@ function renderLearn() {
   const kid = picked('lk');
   const k = kidById(kid);
   if (curMod === null || curMod.kid !== kid) {
-    const i = MODULE_IDS.findIndex((id, j) => unlocked(kid, j) && !passedAttempt(kid, id));
-    curMod = { kid, i: Math.max(0, i) };
+    curMod = { kid, i: Math.max(0, levelNow(kid)) };
   }
   $('#learntxt').textContent = `Qué entiende y qué le cuesta a cada uno. Aprueban un nivel con ${cfg.passPct}% o más y vos confirmás el premio.`;
   const songText = $('#songurl') === document.activeElement ? $('#songurl').value : null;
@@ -882,10 +903,12 @@ function practice(title, ids, intro) {
     },
     onEnd: async () => {
       if (!real) return ['Prueba de adulto: no se guardó'];
+      const had = S.learn[kid].right;
       const won = await sendPractice();
       refresh();
       if (!won) return ['Sin conexión: se guarda apenas vuelva internet'];
-      return [won.stars && `${'⭐'.repeat(won.stars)} para tu mascota`, streakText(won.streak)].filter(Boolean);
+      const opened = WEARS.filter((w) => w.from > had && w.from <= won.right).map((w) => `🎁 Se abrió: ${w.name}`);
+      return [...opened, won.stars && `${'⭐'.repeat(won.stars)} para tu mascota`, streakText(won.streak)].filter(Boolean);
     },
   });
 }
@@ -979,28 +1002,50 @@ function petTalk(all, done) {
 }
 
 function renderPet(kid, all, done) {
-  const species = S.stars.pets.find((p) => p.kid === kid.id)?.species;
+  const pet = petOf(kid.id);
   const box = $('#petbox');
   box.style.setProperty('--k', color(kid));
-  if (!isParent() && (!species || choosingPet)) {
-    box.innerHTML = `<h3>Elegí tu mascota</h3>${speciesHtml(species)}`;
+  if (!isParent() && !pet) {
+    box.innerHTML = `<h3>Elegí tu mascota</h3>${speciesHtml()}`;
     return;
   }
-  const total = S.stars.totals.find((t) => t.kid === kid.id)?.stars ?? 0;
+  const total = starsOf(kid.id);
   const st = stage(total);
   const week = Array.from({ length: 7 }, (_, i) => {
     const date = new Date(Date.parse(S.today) - (6 - i) * 864e5).toISOString().slice(0, 10);
     return { date, stars: S.stars.week.find((w) => w.kid === kid.id && w.date === date)?.stars ?? 0 };
   });
   const top = Math.max(1, ...week.map((w) => w.stars));
-  box.innerHTML = `<div class="pet"><div class="sprite">${species ? petSvg(species, st.i, 128) : '<span class="nopet">🥚</span>'}</div>
-    <div>${isParent() ? `<h3>${esc(kid.name)}</h3>` : ''}<div class="big">⭐ ${total.toLocaleString('es-AR')}</div><div class="bubble">${species ? petTalk(all, done) : `${esc(kid.name)} todavía no eligió mascota. La elige la primera vez que entra.`}</div></div></div>
+  box.innerHTML = `<div class="pet"><div class="sprite">${pet ? petPic(kid.id, 128) : '<span class="nopet">🐾</span>'}</div>
+    <div>${isParent() ? `<h3>${esc(kid.name)}</h3>` : pet.name ? `<h3>${esc(pet.name)}</h3>` : ''}<div class="big">⭐ ${total.toLocaleString('es-AR')}</div><div class="bubble">${pet ? petTalk(all, done) : `${esc(kid.name)} todavía no eligió mascota. La elige la primera vez que entra.`}</div></div></div>
     <div class="track"><b style="width:${st.pct}%"></b></div>
-    <div class="mut small-t">${st.name}${st.missing ? `: ${st.missing === 1 ? 'falta' : 'faltan'} ${plural(st.missing)} para crecer` : ': llegó al máximo'}</div>
+    <div class="mut small-t">${st.name}${st.missing ? `: ${st.missing === 1 ? 'falta' : 'faltan'} ${plural(st.missing)} para ${st.gift}` : ': llegó al máximo'}</div>
+    ${isParent() ? '' : `<button type="button" class="small" data-room>${pet.name ? 'Vestir o cambiar' : 'Ponerle nombre y vestir'}</button>`}
     <details class="more"><summary>Últimos 7 días</summary>
-    <div class="week" role="img" aria-label="Estrellas de los últimos 7 días: ${week.map((w) => w.stars).join(', ')}">${week.map((w) => `<div><b style="height:${(w.stars / top) * 44}px"></b><span>${w.stars}</span><small>${DAY_NAMES[new Date(w.date).getUTCDay()]}</small></div>`).join('')}</div>
-    ${!isParent() ? '<button type="button" class="small" id="petchange">Cambiar de mascota</button>' : ''}</details>`;
+    <div class="week" role="img" aria-label="Estrellas de los últimos 7 días: ${week.map((w) => w.stars).join(', ')}">${week.map((w) => `<div><b style="height:${(w.stars / top) * 44}px"></b><span>${w.stars}</span><small>${DAY_NAMES[new Date(w.date).getUTCDay()]}</small></div>`).join('')}</div></details>`;
 }
+
+/** La pieza de la mascota: nombre, accesorios y cuál es. Cada toque se guarda; el nombre, al tocar “Listo”. */
+function openRoom() {
+  const kid = S.me.id;
+  const pet = petOf(kid);
+  const { right } = S.learn[kid];
+  const box = $('#lesson');
+  const keep = box.hidden ? null : { top: box.scrollTop, name: $('#petname')?.value };
+  const wears = [{ id: '', name: 'Nada', from: 0 }, ...WEARS];
+  showFull(
+    `<div class="ltop"><button type="button" class="lx" data-full="close" aria-label="Cerrar">✕</button></div>
+     <form id="petf" class="lform room" autocomplete="off"><div class="lmain"><span class="sprite">${petPic(kid, 144)}</span>
+     <label>¿Cómo se llama?<input id="petname" maxlength="14" enterkeyhint="done" value="${esc(keep?.name ?? pet.name)}" placeholder="${petName(pet.species)}"></label>
+     <section><h2>Qué lleva puesto</h2><p class="mut">Los accesorios se abren con respuestas bien. Llevás ${right.toLocaleString('es-AR')}.</p>
+     <div class="species">${wears.map((w) => `<button type="button" data-wear="${w.id}" aria-pressed="${w.id === pet.wear}"${w.from > right ? ' disabled' : ''}>${petPic(kid, 64, w.id)}<span>${w.name}</span>${w.from > right ? `<small>🔒 Con ${w.from}</small>` : ''}</button>`).join('')}</div></section>
+     <section><h2>Cambiar de mascota</h2><p class="mut">Conserva las estrellas, el nombre y los accesorios.</p>${speciesHtml(pet.species)}</section></div>
+     <div class="lfoot"><button type="submit" class="pri">Listo</button></div></form>`,
+    'Tu mascota',
+  );
+  if (keep) box.scrollTop = keep.top;
+}
+const saveLook = (wear) => act(() => api('PUT', 'pet/look', { name: $('#petname').value, wear }));
 
 function renderGoal() {
   const { goal, achieved } = S.stars;
@@ -1277,7 +1322,10 @@ document.addEventListener('click', async (e) => {
     renderLearn();
     return $(`#unit${d.mod}`).scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
-  if (d.concept) return practice(titleOf(d.concept), lessonFor(d.concept), LESSONS[d.concept]);
+  if (d.concept) {
+    const level = levelIn(isParent() ? picked('lk') : S.me.id, d.concept);
+    return practice(titleOf(d.concept), lessonFor(d.concept, level), level === 'firme' && !isParent() ? null : LESSONS[d.concept]);
+  }
   if (b.id === 'review') return practice('Repaso a tu medida', reviewFor(S.learn[S.me.id].concepts), null);
   if (d.lkid) {
     $(`input[name=lk][value="${d.lkid}"]`).checked = true;
@@ -1333,14 +1381,31 @@ document.addEventListener('click', async (e) => {
     if (!undo) $('#petbox .sprite')?.classList.add('hop');
     return $(`[data-task="${d.task}"]`)?.focus({ preventScroll: true });
   }
+  // Si mientras se guardaba cerró la pieza o abrió otra cosa, no se la vuelve a poner adelante.
+  const room = b.closest('#petf');
+  const moved = () => !S || (room ? !room.isConnected && !$('#petf') : !$('#lesson').hidden);
   if (d.pet) {
-    choosingPet = false;
-    lastRaw = '';
-    return act(() => api('PUT', 'pet', { species: d.pet }));
+    if (!(await act(() => api('PUT', 'pet', { species: d.pet }))) || moved()) return;
+    openRoom();
+    return $(`#lesson [data-pet="${d.pet}"]`).focus({ preventScroll: true });
   }
-  if (b.id === 'petchange') {
-    choosingPet = true;
-    return renderStars();
+  if (d.goalform !== undefined) {
+    if (location.hash === '#tareas') openSection();
+    else location.hash = 'tareas';
+    $('#goalf').closest('details').open = true;
+    return setTimeout(() => $('#gname').focus(), 60); // después de que cambie la sección
+  }
+  if (d.room !== undefined) return openRoom();
+  if (d.wear !== undefined) {
+    if (!(await saveLook(d.wear)) || moved()) return;
+    openRoom();
+    $(`#lesson [data-wear="${d.wear}"]`).focus({ preventScroll: true });
+    return $('#lesson .sprite').classList.add('hop');
+  }
+  if (d.toexam) {
+    curMod = { kid: S.me.id, i: +d.toexam };
+    renderLearn();
+    return $('#exam').scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
   if (b.id === 'suggest') return act(() => api('POST', 'tasks', { tasks: SUGGESTED }), 'Lista cargada. Podés cambiarla en “Organizar tareas y meta”.');
   if (b.id === 'teamgo') {
@@ -1453,6 +1518,11 @@ $('#daily').addEventListener('submit', (e) => {
   act(() => api('PUT', `songs/${picked('lk')}`, { url }), url ? 'Canción guardada' : 'Canción quitada');
 });
 
+$('#lesson').addEventListener('submit', async (e) => {
+  if (e.target.id !== 'petf') return;
+  if ($('#petname').value.trim() === petOf(S.me.id).name || (await saveLook(petOf(S.me.id).wear))) closeFull();
+});
+
 $('#goalf').addEventListener('submit', async (e) => {
   e.preventDefault();
   if (await act(() => api('POST', 'goals', { name: $('#gname').value, stars: +$('#gstars').value }), '¡Meta en marcha!')) $('#gname').value = '';
@@ -1486,4 +1556,4 @@ $('#fm').innerHTML = `<option value="">Todo el año</option>${MONTHS.map((m, i) 
 $('#ticon').innerHTML = ICONS.map((i) => `<option>${i}</option>`).join('');
 $('#tmoment').innerHTML = Object.entries(MOMENTS).map(([k, v]) => `<option value="${k}">${v}</option>`).join('');
 $('#tdays').insertAdjacentHTML('beforeend', [1, 2, 3, 4, 5, 6, 0].map((i) => `<label><input type="checkbox" value="${1 << i}" checked><span>${DAY_NAMES[i]}</span></label>`).join(''));
-showGate();
+showGate(true);

@@ -32,8 +32,8 @@ export const LESSONS = {
   },
   inflacion: {
     title: "Inflación",
-    text: "Hay inflación cuando los precios suben. Con la misma plata, cada vez comprás menos cosas.",
-    example: "Si un alfajor sale $1.000 y los precios suben 10%, pasa a $1.100. Con $10.000 ya no te alcanza para 10 alfajores. Por eso tu mensualidad se ajusta todos los meses por el IPC, el número oficial de la inflación.",
+    text: "Hay inflación cuando casi todos los precios suben. Con la misma plata, cada vez comprás menos cosas.",
+    example: "Si un alfajor sale $1.000 y los precios suben 10%, pasa a $1.100. Con $10.000 ya no te alcanza para 10 alfajores. Por eso tu mensualidad sube todos los meses: no es un premio, es para que puedas comprar lo mismo que antes.",
   },
   comparar: {
     title: "Comparar precios",
@@ -92,8 +92,8 @@ export const LESSONS = {
   },
   ipc: {
     title: "¿Qué es el IPC?",
-    text: "El IPC (Índice de Precios al Consumidor) es el número oficial que mide cuánto subieron los precios en un mes. En Argentina lo publica el INDEC.",
-    example: "Si el IPC de un mes es 2%, lo que costaba $100 pasa a costar $102. Por eso tu mensualidad se ajusta por IPC: para que no pierdas poder de compra.",
+    text: "Imaginá un changuito con lo que compra una familia: pan, leche, ropa, boletos, remedios. Cada mes el INDEC, la oficina de estadísticas del país, mira cuánto cuesta. El IPC dice cuánto subió ese changuito.",
+    example: "Si el changuito costaba $100.000 y ahora $102.000, el IPC fue 2%. Entonces tu mensualidad también sube 2%. No es el precio del dólar ni lo decide un banco.",
   },
   porcentajes: {
     title: "Calcular porcentajes",

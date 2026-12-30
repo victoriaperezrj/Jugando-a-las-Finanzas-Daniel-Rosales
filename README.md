@@ -6,10 +6,11 @@ App familiar para que los chicos aprendan a manejar su plata: la mensualidad sub
 
 - **Mensualidad**: base ajustada por IPC, más premios y menos costos del mes anterior. Si el mes queda en rojo, la deuda pasa al siguiente.
 - **Transferencias**: un adulto marca cada una como hecha. Ese monto queda fijo y cualquier cambio posterior se compensa en la siguiente.
-- **Aprendé jugando**: un camino de 5 niveles y 25 temas. Cada lección son hasta 5 ejercicios con respuesta y explicación al instante, y lo que sale mal vuelve al final. Hay racha de días y un repaso que arranca por lo que más le cuesta a cada chico. La primera lección del día da estrellas para la mascota.
+- **Aprendé jugando**: un camino de 5 niveles y 25 temas. Cada lección son 5 ejercicios con respuesta y explicación al instante, y lo que sale mal vuelve al final. La dificultad se adapta a cada chico: preguntas de base si el tema es nuevo o le cuesta, desafíos si ya lo sabe. Hay racha de días, racha en equipo con los hermanos y un repaso que arranca por lo que más le cuesta. La primera lección del día da estrellas para la mascota.
 - **Examen por nivel**: un intento por día. Corrige el servidor y el premio se suma cuando un adulto lo confirma. Al aprobar hay festejo con música, y cada chico puede tener su canción de YouTube o Spotify.
 - **Cómo vienen aprendiendo**: apenas entran, los adultos ven cuánto practicó cada hijo, cuántos temas ya maneja, cuál le cuesta más y una idea para charlarlo en casa. En el detalle está cada tema, con la pregunta en la que se confundió.
 - **Cronómetro y simulador**: cuánto trabajo cuesta cada peso y qué le hace la inflación al ahorro.
+- **Una mascota propia**: cada chico elige la suya, le pone nombre y la viste con accesorios que se abren al responder bien.
 - **Tareas y estrellas**: los adultos arman la lista de tareas. Cada una da estrellas que hacen crecer a la mascota del chico y acercan una meta de toda la familia. No se cambian por plata.
 - **Entrar solo con una clave**: no hay usuario. Un adulto da de alta a cada persona desde **Familia** y le pone la clave que quiera, con números o letras y sin largo máximo, en el momento o más tarde. El link es el mismo para todos: cada persona escribe su clave una vez y su celular la recuerda. Cada adulto puede cambiar la suya cuando quiera. Cada chico ve solo lo suyo.
 - **Control de la app**: quien administra ve en su inicio cuánto la usa cada persona por día, cuánto tarda en abrir, en qué pantalla se ve y los errores, que se anotan solos.
@@ -60,15 +61,16 @@ npm test
 | --- | --- |
 | `public/calc.js` | Cálculo de la mensualidad, compartido por el navegador y el servidor |
 | `public/lessons.js` | Explicación de cada tema |
-| `public/practice.js` | Ejercicios, niveles de cada tema, repaso y consejos para los adultos |
+| `public/practice.js` | Ejercicios y desafíos, nivel de cada tema, lección a medida, repaso y consejos para los adultos |
 | `public/lesson.js` | Lección a pantalla completa |
 | `public/party.js` | Festejo de nivel y ritmo de cuarteto generado por código |
 | `public/report.js` | Aviso de errores del navegador |
 | `public/control.js` | Control de la app, para quien administra |
 | `public/theme.js` | Modo claro, oscuro o automático |
 | `public/song.js` | Lectura de links de YouTube y Spotify |
-| `public/stars.js` | Etapas de la mascota, días de cada tarea y lista sugerida |
-| `public/pets.js` | Dibujos de las mascotas |
+| `public/stars.js` | Etapas y accesorios de la mascota, días de cada tarea y lista sugerida |
+| `public/pets.js` | Dibujos de las mascotas y sus accesorios |
+| `public/letras/` | Tipografías y sus licencias |
 | `public/app.js` | Interfaz |
 | `public/code.js` | Formato de la clave |
 | `public/manifest.webmanifest` | Nombre e íconos al agregarla a la pantalla de inicio |

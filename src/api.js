@@ -1,5 +1,5 @@
 import { calc, nextIndex, modulePrize, DEFAULT_CONFIG, MODULE_IDS } from '../public/calc.js';
-import { SPECIES, isDue } from '../public/stars.js';
+import { SPECIES, WEARS, isDue } from '../public/stars.js';
 import { PRACTICE_STARS, answerText, exercise, isRight } from '../public/practice.js';
 import { songFrom } from '../public/song.js';
 import { ensureSchema } from './schema.js';
@@ -67,7 +67,7 @@ async function starsState(db, kidIds, today) {
     all(db.prepare('SELECT kid_id AS kid, task_id AS task FROM done WHERE date = ?').bind(today)),
     all(db.prepare('SELECT kid_id AS kid, date, SUM(stars) AS stars FROM done WHERE date >= ? GROUP BY kid_id, date').bind(weekAgo)),
     all(db.prepare('SELECT kid_id AS kid, SUM(stars) AS stars FROM done GROUP BY kid_id')),
-    all(db.prepare('SELECT kid_id AS kid, species FROM pets')),
+    all(db.prepare("SELECT p.kid_id AS kid, p.species, COALESCE(l.name, '') AS name, COALESCE(l.wear, '') AS wear FROM pets p LEFT JOIN pet_looks l ON l.kid_id = p.kid_id")),
     db
       .prepare("SELECT g.id, g.name, g.stars, (SELECT COALESCE(SUM(d.stars), 0) FROM done d WHERE d.created_at >= g.created_at) AS got FROM goals g WHERE g.status = 'active'")
       .first(),
@@ -102,13 +102,29 @@ const saveAnswers = (db, kidId, date, source, list) => [
 
 const dayBefore = (date) => new Date(Date.parse(date) - DAY).toISOString().slice(0, 10);
 
-/** Días seguidos de práctica. Si hoy todavía no practicó, la racha de ayer sigue viva. */
+/**
+ * Días de práctica seguidos. Si hoy todavía no practicó, la racha de ayer sigue viva.
+ * Faltar un día no la corta, siempre que haya pasado una semana desde la falta anterior: es un juego, no una obligación.
+ */
 export function streakOf(dates, today) {
   const has = new Set(dates);
   let d = has.has(today) ? today : dayBefore(today);
   let n = 0;
-  for (; has.has(d); d = dayBefore(d)) n++;
-  return n;
+  let sinceMiss = 7; // días recorridos desde la última falta perdonada
+  for (;;) {
+    if (has.has(d)) n++;
+    else if (sinceMiss >= 7 && has.has(dayBefore(d))) sinceMiss = 0;
+    else return n;
+    sinceMiss++;
+    d = dayBefore(d);
+  }
+}
+
+/** Racha en equipo: los días en que practicaron todos los hijos. Solo números, sin decir quién falta. */
+async function teamState(db, kids, today) {
+  if (kids < 2) return null;
+  const days = await all(db.prepare('SELECT date, COUNT(*) AS n FROM practice_days GROUP BY date ORDER BY date DESC LIMIT 400'));
+  return { kids, today: days.find((d) => d.date === today)?.n ?? 0, streak: streakOf(days.filter((d) => d.n >= kids).map((d) => d.date), today) };
 }
 
 /** Lo que falló, en palabras, para que un adulto pueda explicárselo. */
@@ -135,30 +151,38 @@ async function learnState(db, kidId, today, parent) {
     if (parent && !r.ok && !c.miss) c.miss = missOf(r);
   }
   const weekAgo = new Date(Date.parse(today) - 6 * DAY).toISOString().slice(0, 10);
-  return { concepts, streak: streakOf(days.map((d) => d.date), today), week: days.filter((d) => d.date >= weekAgo), song: song?.song ?? null };
+  return { concepts, right: days.reduce((a, d) => a + d.ok, 0), streak: streakOf(days.map((d) => d.date), today), week: days.filter((d) => d.date >= weekAgo), song: song?.song ?? null };
 }
 
 async function state(db, me, now) {
-  await trackVisit(db, me.id, now);
+  // La base puede estar en otro continente: lo que no depende de otra respuesta se pide junto.
   const parent = me.role === 'parent';
-  const people = await all(db.prepare('SELECT id, role, name, code_hash IS NOT NULL AS code, id = (SELECT owner_id FROM install) AS admin FROM people ORDER BY rowid'));
+  const [people, config] = await Promise.all([
+    all(db.prepare('SELECT id, role, name, code_hash IS NOT NULL AS code, id = (SELECT owner_id FROM install) AS admin FROM people ORDER BY rowid')),
+    loadConfig(db),
+    trackVisit(db, me.id, now),
+  ]);
   const kids = people.filter((u) => u.role === 'kid' && (parent || u.id === me.id));
-  const data = await Promise.all(kids.map((k) => kidData(db, k.id)));
+  const [data, stars, team, learn, visits] = await Promise.all([
+    Promise.all(kids.map((k) => kidData(db, k.id))),
+    starsState(db, kids.map((k) => k.id), todayAR(now)),
+    teamState(db, people.filter((u) => u.role === 'kid').length, todayAR(now)),
+    Promise.all(kids.map(async (k) => [k.id, await learnState(db, k.id, todayAR(now), parent)])),
+    parent && all(db.prepare('SELECT user_id AS user, started_at AS start, last_at AS last FROM visits ORDER BY last_at DESC LIMIT 60')),
+  ]);
   return {
     me,
     today: todayAR(now),
-    config: await loadConfig(db),
+    config,
     // La posición define el color, así cada hijo ve siempre el mismo.
     kids: kids.map((k) => ({ id: k.id, name: k.name, color: people.filter((u) => u.role === 'kid').findIndex((u) => u.id === k.id) })),
     events: data.flatMap((d) => d.events),
     attempts: data.flatMap((d) => d.attempts),
     payments: data.flatMap((d) => d.payments),
-    stars: await starsState(db, kids.map((k) => k.id), todayAR(now)),
-    learn: Object.fromEntries(await Promise.all(kids.map(async (k) => [k.id, await learnState(db, k.id, todayAR(now), parent)]))),
-    ...(parent && {
-      people,
-      visits: await all(db.prepare('SELECT user_id AS user, started_at AS start, last_at AS last FROM visits ORDER BY last_at DESC LIMIT 60')),
-    }),
+    stars,
+    team,
+    learn: Object.fromEntries(learn),
+    ...(parent && { people, visits }),
   };
 }
 
@@ -224,8 +248,8 @@ const userRoutes = {
   },
 
   'GET /api/state': async ({ db, me, session, now }) => {
-    const cookie = await renewSession(db, session, now);
-    return json(await state(db, me, now), 200, cookie ? { 'set-cookie': cookie } : {});
+    const [data, cookie] = await Promise.all([state(db, me, now), renewSession(db, session, now)]);
+    return json(data, 200, cookie ? { 'set-cookie': cookie } : {});
   },
 
   // Se marca y se desmarca solo el día de hoy. Un hijo, lo suyo; un adulto, lo de cualquiera.
@@ -255,6 +279,15 @@ const kidRoutes = {
     return json({ ok: true });
   },
 
+  'PUT /api/pet/look': async ({ db, me, body }) => {
+    const name = check.text(body.name, 'Nombre', 14, { optional: true });
+    const wear = check.oneOf(body.wear ?? '', 'Accesorio', ['', ...WEARS.map((w) => w.id)]);
+    const right = (await db.prepare('SELECT SUM(ok) AS n FROM practice_days WHERE kid_id = ?').bind(me.id).first())?.n ?? 0;
+    if (wear && WEARS.find((w) => w.id === wear).from > right) return fail(403, 'Ese accesorio todavía no se abrió. Seguí practicando.');
+    await db.prepare('INSERT INTO pet_looks (kid_id, name, wear) VALUES (?, ?, ?) ON CONFLICT (kid_id) DO UPDATE SET name = excluded.name, wear = excluded.wear').bind(me.id, name, wear).run();
+    return json({ ok: true });
+  },
+
   // La práctica se corrige acá aunque el navegador ya haya mostrado el resultado.
   'POST /api/practice': async ({ db, me, body, now }) => {
     if (!Array.isArray(body.answers) || body.answers.length > 50) return fail(400, 'Pedido no válido.');
@@ -280,8 +313,8 @@ const kidRoutes = {
     const won =
       day?.n >= LESSON &&
       (await db.prepare('INSERT OR IGNORE INTO done (kid_id, task_id, date, stars, created_at) VALUES (?, ?, ?, ?, ?)').bind(me.id, PRACTICE, today, PRACTICE_STARS, now).run()).meta.changes > 0;
-    const dates = await all(db.prepare('SELECT date FROM practice_days WHERE kid_id = ? ORDER BY date DESC LIMIT 400').bind(me.id));
-    return json({ stars: won ? PRACTICE_STARS : 0, streak: streakOf(dates.map((d) => d.date), today) });
+    const dates = await all(db.prepare('SELECT date, ok FROM practice_days WHERE kid_id = ? ORDER BY date DESC LIMIT 400').bind(me.id));
+    return json({ stars: won ? PRACTICE_STARS : 0, streak: streakOf(dates.map((d) => d.date), today), right: dates.reduce((a, d) => a + d.ok, 0) });
   },
 
   'GET /api/exams/:id': async ({ db, me, id, now }) => {
@@ -510,8 +543,10 @@ export async function handle(request, env, now = Date.now()) {
     const origin = request.headers.get('origin');
     if (request.headers.get('x-jf') !== '1' || (origin !== null && origin !== url.origin)) return fail(403, 'Origen no permitido.');
   }
-  await ensureSchema(db);
-  const { me, session } = await currentUser(request, db, now);
+  // Las tablas ya existen casi siempre, así que quién es se pregunta a la vez. Si no existían, se vuelve a preguntar.
+  const early = currentUser(request, db, now).catch(() => null);
+  const moved = await ensureSchema(db);
+  const { me, session } = (!moved && (await early)) || (await currentUser(request, db, now));
   const find = (routes) => match(routes, method, url.pathname);
 
   const open = find(publicRoutes);

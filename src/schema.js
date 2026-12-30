@@ -78,6 +78,7 @@ const TABLES = [
     PRIMARY KEY (kid_id, task_id, date)
   )`,
   `CREATE TABLE IF NOT EXISTS pets (kid_id TEXT PRIMARY KEY, species TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS pet_looks (kid_id TEXT PRIMARY KEY, name TEXT NOT NULL DEFAULT '', wear TEXT NOT NULL DEFAULT '')`,
   `CREATE TABLE IF NOT EXISTS goals (
     id TEXT PRIMARY KEY,
     name TEXT NOT NULL,
@@ -120,13 +121,18 @@ const TABLES = [
 
 const ready = new WeakSet();
 
-/** Crea las tablas la primera vez que se usa la base, para no depender de una migración manual. */
+/** Crea las tablas la primera vez que se usa la base, para no depender de una migración manual. Devuelve true si además pasó cuentas viejas. */
 export async function ensureSchema(db) {
   if (ready.has(db)) return;
-  await db.batch(TABLES.map((sql) => db.prepare(sql)));
   // La tabla `users` es de la versión con usuario y contraseña: se copian sus cuentas y queda sin uso.
-  if (await db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'users'").first()) {
+  // Se pregunta en paralelo porque esto corre en casi todas las aperturas: con poco uso, el servidor arranca de cero cada vez.
+  const [old] = await Promise.all([
+    db.prepare('SELECT 1 FROM users WHERE id NOT IN (SELECT id FROM people) LIMIT 1').first().catch((e) => !/no such table: users/.test(e?.message)),
+    db.batch(TABLES.map((sql) => db.prepare(sql))),
+  ]);
+  if (old) {
     await db.prepare('INSERT INTO people (id, role, name, created_at) SELECT id, role, name, created_at FROM users WHERE id NOT IN (SELECT id FROM people) ORDER BY rowid').run();
   }
   ready.add(db);
+  return !!old;
 }
