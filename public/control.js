@@ -26,7 +26,7 @@ export function controlHead(m) {
 const nameIn = (m, id) => m.people.find((p) => p.id === id)?.name;
 const issueDetail = (m, x) =>
   [
-    x.side === 'servidor' ? 'En el servidor' : `En la pantalla de ${nameIn(m, x.user) ?? 'alguien que todavía no había entrado'}`,
+    x.side === 'servidor' ? 'En el servidor' : `En la pantalla de ${nameIn(m, x.user) ?? (x.family ? `alguien de la familia ${x.family}` : 'alguien que todavía no había entrado')}`,
     count(x.n, 'vez', 'veces'),
     `la última ${moment(x.last)}`,
     x.device,
@@ -34,7 +34,7 @@ const issueDetail = (m, x) =>
   ].filter(Boolean).join(', ');
 
 /** Texto para pegarle a quien programa. */
-export const issuesText = (m) => m.issues.map((x) => `- ${x.text}\n  ${issueDetail({ people: [] }, { ...x, user: null }).replace('En la pantalla de alguien que todavía no había entrado', 'En la pantalla')}`).join('\n');
+export const issuesText = (m) => m.issues.map((x) => `- ${x.text}\n  ${issueDetail({ people: [] }, { ...x, user: null, family: null }).replace('En la pantalla de alguien que todavía no había entrado', 'En la pantalla')}`).join('\n');
 
 function issuesHtml(m) {
   if (!m.issues.length) return `<p class="fine"><i aria-hidden="true">✓</i><span>Sin errores pendientes${m.since ? `. Se anotan desde el ${new Date(m.since).toLocaleDateString('es-AR', { day: 'numeric', month: 'long' })}` : ''}.</span></p>`;
@@ -46,6 +46,17 @@ function personRow(m, p) {
   const did = [p.exercises && `${count(p.exercises, 'ejercicio', 'ejercicios')}, ${percent(p.right, p.exercises)}% bien`, p.tasks && count(p.tasks, 'tarea', 'tareas')].filter(Boolean).join(', ');
   const cells = p.minutes.map((n, i) => `<td${n ? ' class="on"' : ''}><span title="${n} min">${n || '<span class="sr">0</span>'}</span></td>`).join('');
   return `<tr><th scope="row" colspan="7">${esc(p.name)}${p.admin ? ' <span class="mut">(vos, no suma)</span>' : ''}<small>${p.last ? `Última vez ${moment(p.last)}` : 'Todavía no entró'}${did ? `. ${did}` : ''}</small></th></tr><tr>${cells}</tr>`;
+}
+
+/** Las demás familias, solo con totales: quiénes son y qué responden queda en cada casa. */
+function familiesHtml(m) {
+  if (!m.families.length) return '<p class="mut">Todavía no se sumó ninguna. Compartí el link de la app: cada una crea su usuario y se arma sola.</p>';
+  return m.families
+    .map((f) => {
+      const use = f.active ? `En 7 días: ${count(f.active, 'persona', 'personas')}, ${count(f.minutes, 'minuto', 'minutos')} y ${count(f.exercises, 'ejercicio', 'ejercicios')}.` : 'Sin uso en los últimos 7 días.';
+      return `<div class="rowbox"><span><b>${esc(f.user)}</b> <span class="mut">${count(f.adults, 'adulto', 'adultos')} y ${count(f.kids, 'chico', 'chicos')}</span><br><span class="mut small-t">${f.started ? use : 'No terminó los primeros pasos.'} ${f.last ? `Última vez ${moment(f.last)}.` : ''}</span></span></div>`;
+    })
+    .join('');
 }
 
 const factsHtml = (m) => {
@@ -66,5 +77,6 @@ export function controlHtml(m) {
     <h3>Minutos de uso por día</h3>
     <table class="use"><thead><tr>${m.days.map((d, i) => `<th scope="col">${i === 6 ? 'Hoy' : `<abbr title="${d}">${LETTERS[new Date(d).getUTCDay()]}</abbr>`}</th>`).join('')}</tr></thead><tbody>${m.people.map((p) => personRow(m, p)).join('')}</tbody></table>
     ${b.minutes ? `<p class="mut small-t">En los 7 días anteriores: ${count(b.active, 'persona', 'personas')}, ${count(b.exercises, 'ejercicio', 'ejercicios')} y ${count(b.minutes, 'minuto', 'minutos')}.</p>` : ''}
+    <h3>Otras familias${m.families.length ? ` (${m.families.length})` : ''}</h3>${familiesHtml(m)}
     <h3>Funcionamiento</h3>${factsHtml(m)}`;
 }

@@ -139,10 +139,10 @@ test('tras diez errores hay que esperar, solo desde esa conexión', async () => 
   assert.equal((await enter(c, kids[0].code, {}, from('203.0.113.7'))).status, 200);
 });
 
-test('probar desde miles de conexiones pausa la entrada, sin afectar a quien ya está adentro', async () => {
+test('probar desde miles de conexiones pausa la entrada de esa familia, sin afectar a quien ya está adentro', async () => {
   const { client, clock, kids } = await family();
   const r = await Promise.all(Array.from({ length: 260 }, (_, i) => enter(client(), BAD, {}, from(`203.0.${i % 250}.${i}`))));
-  assert.equal(r.filter((x) => x.status === 401).length, 200);
+  assert.equal(r.filter((x) => x.status === 401).length, 100);
   assert.equal((await enter(client(), kids[0].code)).status, 429);
   assert.equal((await kids[0].call('GET', '/api/state')).status, 200);
   clock.now += DAY;
@@ -220,4 +220,30 @@ test('las entradas viejas ya no existen', async () => {
   for (const p of ['join', 'invite', 'family']) assert.equal((await client()('POST', `/api/${p}`, {})).status, 404);
   for (const p of ['invites', 'family/link']) assert.equal((await parent('POST', `/api/${p}`, {})).status, 404);
   assert.equal((await client()('POST', '/api/login', { username: 'adulto', secret: 'clave-larga-1' })).status, 401);
+});
+
+test('una base de cuando había una sola familia pasa entera, con sus claves, y no se repite', async () => {
+  const now = await family();
+  await now.parent('PUT', '/api/config', { ...(await now.parent('GET', '/api/state')).body.config, base: 61000 });
+  await now.parent('POST', '/api/goals', { name: 'Salida', stars: 9 });
+  // Se la deja como estaba en la versión anterior.
+  const { config } = await now.DB.prepare('SELECT config FROM families').first();
+  for (const sql of [
+    'DROP INDEX people_by_family', 'DROP INDEX one_goal_by_family', 'DROP TABLE families',
+    ...['people', 'tasks', 'goals'].map((t) => `ALTER TABLE ${t} DROP COLUMN family_id`),
+    "CREATE UNIQUE INDEX one_active_goal ON goals (status) WHERE status = 'active'",
+  ]) await now.DB.prepare(sql).run();
+  await now.DB.prepare('INSERT INTO config (id, data) VALUES (1, ?)').bind(config).run();
+  // Dos servidores arrancan a la vez sobre la misma base.
+  const servers = [{ ...now.DB }, { ...now.DB }].map((DB) => app({ DB }));
+  const entered = await Promise.all(servers.map((s) => enter(s.client(), '700100')));
+  assert.deepEqual(entered.map((r) => r.status), [200, 200]);
+  const parent = servers[0].client();
+  await enter(parent, '700100');
+  const { body } = await parent('GET', '/api/state');
+  assert.deepEqual([body.config.base, body.people.length, body.kids.length, body.stars.goal.name, body.family.started, body.family.first], [61000, 3, 2, 'Salida', 1, true]);
+  assert.equal((await enter(servers[1].client(), '700200')).status, 200);
+  const other = servers[0].client();
+  assert.equal((await other('POST', '/api/families', { user: 'otra', name: 'Otra', code: '700100', adult: true })).status, 201);
+  assert.equal((await other('POST', '/api/goals', { name: 'La suya', stars: 3 })).status, 201);
 });

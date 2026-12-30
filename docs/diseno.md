@@ -1,8 +1,8 @@
 # Decisiones de diseño
 
-**Objetivo.** Pasar la app original, que funcionaba dentro de Claude, a una versión independiente para una sola familia, sin que el uso dependa de tener cuenta en Claude.
+**Objetivo.** Pasar la app original, que funcionaba dentro de Claude, a una versión independiente que cualquier familia pueda usar, sin que el uso dependa de tener cuenta en Claude.
 
-**Fuera de alcance.** Varias familias, mover plata de verdad y traer datos de la versión anterior (no tenía movimientos ni exámenes cargados).
+**Fuera de alcance.** Mover plata de verdad y traer datos de la versión anterior (no tenía movimientos ni exámenes cargados).
 
 ## Alternativas
 
@@ -21,6 +21,26 @@
 | Modo hijos guardado en el navegador | Permisos en el servidor | Se salía borrando los datos del navegador |
 | Un movimiento atrasado se perdía o cambiaba el pasado | La transferencia hecha queda fija y la diferencia pasa a la próxima | Lo que muestra la app tiene que coincidir con lo transferido |
 | Nombres en el código | Se cargan desde la app | El repo es público |
+
+## Varias familias
+
+- **Todo cuelga de la familia.** Cada persona, tarea y meta tiene la suya, y el servidor la toma de la sesión, nunca de lo que manda el navegador. `test/families.test.js` prueba que una familia no pueda leer ni tocar nada de otra.
+- **El usuario es de la familia, no de cada persona.** Es un dato para toda la casa y el celular lo recuerda, así que los chicos siguen entrando solo con su clave. También permite que dos familias usen la misma clave sin que el aviso de "ya está en uso" delate la de otra.
+- **La familia que ya existía no cambia nada**: entra sin usuario, con las claves de siempre. Sus datos se marcan solos la primera vez que corre esta versión.
+- **El alta es abierta y con topes.** Pedir un código a cada familia sumaría un paso que alguien tendría que atender. A cambio hay un máximo de familias, de altas por conexión y de personas por familia.
+- **Tres pasos y nada vacío**: quiénes son, qué reciben, premios y multas. Los premios se proponen en proporción a lo que recibe cada hijo y las tareas ya vienen cargadas. Si se corta a la mitad, sigue al volver a entrar.
+- **La mensualidad puede no ser plata.** Los minutos o los puntos no tienen inflación, dólar ni horas de trabajo, así que esas partes desaparecen. Las lecciones no cambian: siguen siendo de finanzas.
+- **Quien creó la familia la maneja**: cambia el usuario, borra personas y puede borrar todo con su clave. Son datos de chicos, y tienen que poder irse cuando la familia quiera.
+- **Volver a una versión anterior a esta mezclaría las familias**, porque aquella no las distingue. Si hay más de una, los arreglos van hacia adelante.
+
+## Premiar, multar y dar cuentas
+
+- **Lo que más hace un adulto está primero**: a quién y qué, en dos toques. Cada hijo tiene su par de botones, así no hay que fijarse cuál quedó elegido, que es como se multa al que no era.
+- **Se aplica sin pedir confirmación y se puede deshacer.** Una pregunta en cada premio cansa y se termina aceptando sin leer.
+- **Al abrir la lista se ve qué tiene hoy**, para que dos adultos no multen dos veces por lo mismo.
+- **El dólar MEP lo pide el servidor**, como mucho cada tres minutos y una sola vez para todas las familias. El navegador no habla con otras páginas y la cotización queda guardada por si no responden.
+- **Un precio muy distinto al anterior se descarta** y se usa la segunda página.
+- **La cuenta se muestra entera**, no solo el resultado: que un chico pregunte si está bien calculado es justo lo que la app quiere enseñar.
 
 ## Práctica y seguimiento
 
@@ -46,22 +66,24 @@
 
 ## Seguridad
 
-- **Se entra solo con una clave**, sin usuario: es un juego familiar y un ingreso largo hace que se deje de usar. Sirve cualquier texto o número, sin largo máximo, y no se repite, porque también es lo que identifica a la persona. No distingue mayúsculas, y si son solo números ignora puntos, guiones y espacios: un teléfono se puede escribir de cualquier forma.
+- **Se entra con el usuario de la familia y una clave**: es un juego familiar y un ingreso largo hace que se deje de usar. Sirve cualquier texto o número, sin largo máximo, y no se repite dentro de la familia, porque también es lo que identifica a la persona. No distingue mayúsculas, y si son solo números ignora puntos, guiones y espacios: un teléfono se puede escribir de cualquier forma.
 - **El único piso son 4 caracteres**, sin 0000, 1234 ni parecidos: la dirección es pública y con menos entraría cualquiera. Se puede usar un teléfono o un cumpleaños, pero el formulario avisa que los conoce toda la familia, y cada adulto puede cambiar la suya desde el inicio.
-- **Límite de intentos.** Una clave corta tiene pocas combinaciones, así que lo que protege es no dejar probarlas. Desde el décimo error, cada conexión espera 30 segundos, y la espera se duplica hasta 1 hora. Con 200 errores en un día entre todas las conexiones, la entrada queda en pausa hasta que se vencen; quien ya está adentro no lo nota. El costo es que alguien podría provocar esa pausa a propósito.
+- **Límite de intentos.** Una clave corta tiene pocas combinaciones, así que lo que protege es no dejar probarlas. Desde el décimo error, cada conexión espera 30 segundos, y la espera se duplica hasta 1 hora. Con 100 errores en un día en una misma familia, la entrada de esa familia queda en pausa hasta que se vencen; las demás y quien ya está adentro no lo notan. Un usuario que no existe responde igual que una clave equivocada. El costo es que alguien podría provocar esa pausa a propósito.
 - **Entrar bien no borra los errores anteriores**: si no, con una clave propia se podrían probar las demás sin límite.
 - **Hay un solo link, sin datos de nadie.** Antes cada persona tenía el suyo con la clave adentro: confundía, y reenviarlo era regalar la cuenta. Los que ya se mandaron no se rompen: dejan la clave escrita y falta tocar Entrar.
-- **Sesión de 180 días desde el último uso**, en una cookie `HttpOnly`, `Secure`, `SameSite=Strict`. En la base quedan solo los hash de sesiones y claves. El de la clave usa PBKDF2 con una sal común, porque hay que encontrar a la persona a partir de ella; si se filtra la base, eso no protege a una clave corta.
+- **Sesión de 180 días desde el último uso**, en una cookie `HttpOnly`, `Secure`, `SameSite=Strict`. En la base quedan solo los hash de sesiones y claves. El de la clave usa PBKDF2 con una sal por familia, no por persona, porque hay que encontrar a la persona a partir de ella; si se filtra la base, eso no protege a una clave corta.
 - **Cambiar una clave** anula la anterior y cierra las sesiones de esa persona, salvo la que hace el cambio.
-- **Solo los adultos dan de alta**, y confirman que son mayores de 18 años. No hay registro abierto, porque la dirección es pública y un adulto ve los datos de todos los chicos. Se puede cargar a alguien sin clave: aparece en la lista y no puede entrar hasta que se le ponga una.
-- **La primera cuenta es la que administra**: se muestra aparte de la familia y ningún otro adulto le puede cambiar el nombre ni la clave. En lo demás, todos los adultos pueden lo mismo.
+- **Solo los adultos dan de alta**, y confirman que son mayores de 18 años. El registro abierto crea una familia nueva y vacía; nadie se puede sumar por su cuenta a una que existe. Se puede cargar a alguien sin clave: aparece en la lista y no puede entrar hasta que se le ponga una.
+- **La primera cuenta es la que administra la app**: se muestra aparte de su familia y no puede ver los datos de las otras. A quien creó cada familia ningún otro adulto le puede cambiar el nombre ni la clave.
 - La tabla `users`, de la versión con usuario y contraseña, se copia a `people` al arrancar y queda sin uso. Así las dos versiones conviven mientras se publica y se puede volver atrás.
 - La primera cuenta exige `SETUP_CODE`, para que nadie se adueñe de una instalación recién publicada.
 
 ## Entrada y bienvenida
 
 - **La entrada es igual para cualquiera**: no saluda ni nombra a nadie. Clave, Entrar y adentro, sin pantallas en el medio. El saludo aparece recién con la sesión abierta.
-- **Es una escena, no un formulario**: tribuna azul, piso dorado y un carpincho con una moneda en la cabeza, el mismo del ícono. Abajo, una hoja con lo único que hay que hacer. Al escribir en el celular la escena se achica y el formulario queda arriba del teclado; no vuelve a crecer, para no mover el botón justo al tocarlo.
+- **Es una escena, no un formulario**: tribuna azul, piso claro y un carpincho con una moneda en la cabeza. Abajo, una hoja con lo único que hay que hacer. Al escribir en el celular la escena se achica y el formulario queda arriba del teclado; no vuelve a crecer, para no mover el botón justo al tocarlo.
+- **Dos colores: blanco y azul.** El celeste es el mismo azul, más claro. Verde y rojo quedan solo para lo que suma y lo que resta, y los animales conservan el suyo. El ícono es una estrella con el signo pesos: lo que se gana y lo que se aprende, legible también a 24 px.
+- **Quien entra por primera vez ve "Crear mi familia" sin bajar**: por eso ahí la escena es más chica.
 - **Cada inicio tiene un número que manda.** Los adultos ven la próxima transferencia; quien administra, el uso de la app; los chicos, su racha, sus estrellas y los temas que ya saben. Lo que se hace más seguido va elevado en el centro de la barra: registrar para los adultos, aprender para los chicos.
 - **Claro u oscuro sigue al celular** y se puede fijar a mano desde el encabezado; la elección queda en ese dispositivo. `theme.js` corre antes que los estilos para que no parpadee al abrir, y en automático no interviene: lo resuelve el CSS.
 - **Se diseña para la pantalla que deja libre el navegador**, no para la del teléfono: un Samsung de 360 px muestra unos 612 de alto. La entrada entra completa y el botón queda arriba del teclado; en cada sección lo primero que se ve es lo que se usa, con una explicación de una o dos líneas.
@@ -76,11 +98,8 @@
 ## Control de la app
 
 - **Se guarda en la propia base**, sin servicios de medición: son datos de chicos y no salen de acá. Se anotan cada apertura (cuánto tardó, tipo de celular y tamaño de pantalla) y los errores, y se borran a los 90 días. El pie de la app lo avisa.
+- **De las otras familias se ven solo totales**: cuántos son, cuánto la usaron y cuándo. Ni nombres ni respuestas. La pantalla de alta lo avisa.
 - **Quien administra no suma en el uso**: probar la app no es usarla.
 - **Un error repetido es una sola fila** con su cuenta. Al marcarlo resuelto sale de la lista, y vuelve si pasa de nuevo.
 - **`report.js` va primero y con JavaScript antiguo**, para enterarse también cuando el navegador no puede abrir la app. En ese caso lo dice en pantalla en lugar de quedar en "Cargando…". No manda la dirección completa, porque los links viejos traían la clave, e ignora las extensiones del navegador.
 - **Avisar errores no exige sesión**, porque la entrada también puede fallar. A cambio, quien no entró tiene un tope de errores distintos y de frecuencia.
-
-## Para más adelante
-
-- **Usuario y clave por separado, si la app suma otras familias.** Hoy la clave sola identifica a la persona: alcanza para una familia, pero obliga a que no se repita y a avisar cuando ya está en uso. Con varias familias ese aviso le confirmaría a un extraño que la clave existe. El usuario sería el documento o el teléfono, que no se repiten; la clave la elige cada persona y puede coincidir con la de otra.

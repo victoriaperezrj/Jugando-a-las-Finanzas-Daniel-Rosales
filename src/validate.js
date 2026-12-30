@@ -1,5 +1,5 @@
 import { YEAR, MODULE_IDS, DEFAULT_CONFIG, ipcKey } from '../public/calc.js';
-import { cleanCode, isCode, isEasy } from '../public/code.js';
+import { cleanCode, cleanFamily, isCode, isEasy, isFamily } from '../public/code.js';
 import { ALL_DAYS, ICONS, MOMENTS } from '../public/stars.js';
 
 export class BadRequest extends Error {}
@@ -47,13 +47,25 @@ export function code(v) {
   return isEasy(c) ? bad('Esa clave es la primera que probaría cualquiera. Elegí otra.') : c;
 }
 
+export function family(v) {
+  const user = typeof v === 'string' ? cleanFamily(v) : '';
+  return isFamily(user) ? user : bad('Usuario de la familia: entre 3 y 24 letras o números, sin signos raros.');
+}
+
 export function config(c) {
   if (!c || typeof c !== 'object') bad('Configuración no válida.');
   const money = (v, label, min = 0) => number(v, label, min, 1e9, { integer: true });
   if (!Array.isArray(c.rules) || c.rules.length > 50) bad('Reglas: hasta 50.');
+  const kind = oneOf(c.kind ?? 'plata', 'Tipo de mensualidad', ['plata', 'otra']);
+  // Se muestra pegado a cada monto, también dentro de atributos: por eso solo letras, números y espacios.
+  const thing = kind === 'otra' ? text(c.thing, 'Qué reciben', 24) : '';
+  if (!/^[\p{L}\p{N} ]*$/u.test(thing)) bad('Qué reciben: usá solo letras, números y espacios.');
   return {
+    kind,
+    thing,
     base: money(c.base, 'Mensualidad base'),
-    day: number(c.day, 'Día de transferencia', 1, 28, { integer: true }),
+    day: number(c.day, 'Día del mes', 1, 28, { integer: true }),
+    usdAuto: c.usdAuto !== false,
     usd: number(c.usd, 'Dólar de referencia', 1, 1e9),
     usdDate: c.usdDate ? date(c.usdDate, 'Fecha de la cotización') : DEFAULT_CONFIG.usdDate,
     hora: money(c.hora, 'Hora de trabajo', 1),

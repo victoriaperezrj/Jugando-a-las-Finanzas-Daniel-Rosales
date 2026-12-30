@@ -5,14 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <title>Jugando a las finanzas</title>
-<link rel="icon" href="/icono.svg" type="image/svg+xml">
+<link rel="icon" href="/logo.svg" type="image/svg+xml">
 <meta name="theme-color" content="#0a2a9e">
 <meta name="color-scheme" content="light dark">
 <script src="report.js"></script>
 <script src="theme.js"></script>
 <meta name="apple-mobile-web-app-title" content="Finanzas">
 <link rel="manifest" href="/manifest.webmanifest">
-<link rel="apple-touch-icon" href="/icono-180.png">
+<link rel="apple-touch-icon" href="/logo-180.png">
 <link rel="preload" href="/letras/lilita.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/letras/inter.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="styles.css">
@@ -28,10 +28,13 @@
 <link rel="modulepreload" href="/song.js">
 <link rel="modulepreload" href="/code.js">
 <link rel="modulepreload" href="/control.js">
+<link rel="modulepreload" href="/start.js">
 </head>
 <body>
 
 <div id="gate"><div class="scene"><h1 id="gatetitle">Jugando a las finanzas</h1><div class="cast" id="cast" aria-hidden="true"></div></div><form id="gateform"><p role="status">Cargando…</p></form></div>
+
+<div id="start" hidden></div>
 
 <div id="app" hidden>
 <header>
@@ -42,19 +45,25 @@
       <p style="font-size:19px;color:#fff;font-weight:500">Tu presupuesto se ve afectado por tus acciones.</p>
       <p id="intro"></p>
     </div>
-    <div class="top"><div class="sync" id="sync"></div><details id="look"><summary><span id="mode"></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg></summary><div class="menu"><fieldset><legend>Pantalla</legend><label><input type="radio" name="tema" value="auto">Automática<small>Como tu dispositivo</small></label><label><input type="radio" name="tema" value="claro">Clara</label><label><input type="radio" name="tema" value="oscuro">Oscura</label></fieldset><button type="button" id="logout">Cerrar sesión</button></div></details></div>
+    <div class="top"><div class="sync" id="sync"></div><details id="look"><summary><span id="mode"></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg></summary><div class="menu"><fieldset><legend>Pantalla</legend><label><input type="radio" name="tema" value="auto">Automática<small>Como tu dispositivo</small></label><label><input type="radio" name="tema" value="claro">Clara</label><label><input type="radio" name="tema" value="oscuro">Oscura</label></fieldset><button type="button" class="padres" id="applink">Compartir la app</button><button type="button" class="padres" id="mycode">Cambiar mi clave</button><button type="button" id="logout">Cerrar sesión</button></div></details></div>
   </div>
-  <nav class="sec" aria-label="Secciones"><a href="#tareas" id="navtareas">Tareas y estrellas</a><a href="#registrar" class="padres">Registrar</a><a href="#estado">Estado de cuenta</a><a href="#aprender">Aprendé finanzas</a><a href="#cronometro">Cronómetro</a><a href="#simulador">Simulador</a><a href="#movimientos">Movimientos</a><a href="#familia" class="padres">Familia</a><a href="#reglas">Reglas</a></nav>
+  <nav class="sec" aria-label="Secciones"><a href="#tareas" id="navtareas">Tareas y estrellas</a><a href="#registrar" class="padres">Premiar o multar</a><a href="#estado">Estado de cuenta</a><a href="#aprender">Aprendé finanzas</a><a href="#cronometro" class="plata">Cronómetro</a><a href="#simulador">Simulador</a><a href="#movimientos">Movimientos</a><a href="#familia" class="padres">Familia</a><a href="#reglas">Reglas</a></nav>
 </header>
 
 <main>
 <div class="wrap" id="plata">
-  <div id="hello" class="hero padres"></div>
+  <div class="hero padres"><div id="hello"></div><div class="quick"></div></div>
   <div id="control" class="inbox padres" hidden></div>
   <div id="steps" class="inbox padres" hidden></div>
   <div id="inbox" class="inbox padres" hidden></div>
   <div id="learnsum" class="inbox padres" hidden></div>
   <div class="kids" id="kids"></div>
+  <div class="inbox plata" id="dolar" hidden>
+    <h2>Dólar MEP</h2>
+    <div id="dolarnow"></div>
+    <form id="conv"><label>Pasá pesos a dólares<input id="convn" type="number" min="0" max="1000000000" step="1" inputmode="numeric"></label><output id="convr" for="convn"></output></form>
+    <details><summary>¿Cómo sé que la cuenta está bien?</summary><div id="dolarhow"></div></details>
+  </div>
 </div>
 
 <section id="tareas">
@@ -109,11 +118,11 @@
 <section id="registrar" class="padres needs-kids">
   <div class="wrap grid2">
     <div>
-      <h2>Registrar un premio o un costo</h2>
-      <p class="mut">Se suma o se resta en la transferencia del mes siguiente. Si queda en rojo, la deuda pasa al otro mes.</p>
-      <p class="lab">Atajos rápidos (completan el formulario):</p>
-      <div class="chips" id="chips"></div>
+      <h2>Premiar o multar</h2>
+      <p class="mut">Se suma o se resta en la <span class="pago">transferencia</span> del mes siguiente. Si queda en rojo, la deuda pasa al otro mes.</p>
+      <div class="hero quick"></div>
     </div>
+    <details class="org" id="addmore"><summary>Con otra fecha, cantidad o una nota</summary>
     <form id="addf">
       <div class="seg" data-kids="kid" role="radiogroup" aria-label="Hijo"></div>
       <label>Regla<select id="rule"></select></label>
@@ -125,13 +134,14 @@
       <div class="prev" id="prev"></div>
       <button class="pri" type="submit">Registrar movimiento</button>
     </form>
+    </details>
   </div>
 </section>
 
 <section id="estado" class="needs-kids">
   <div class="wrap">
     <h2>Estado de cuenta mensual</h2>
-    <p class="mut">Así se arma cada transferencia.</p>
+    <p class="mut">Así se arma cada <span class="pago">transferencia</span>.</p>
     <div class="seg" data-kids="sk" style="max-width:420px;margin:14px 0" role="radiogroup" aria-label="Ver estado de"></div>
     <div class="scroll wide"><table id="stmt"></table></div>
     <div class="narrow" id="stmtm"></div>
@@ -209,6 +219,8 @@
   <div class="wrap">
     <h2>Familia</h2>
     <p class="mut">El link es el mismo para todos y cada persona entra con su clave. Si alguien la olvida, ponele otra desde acá.</p>
+    <p id="famuser" style="margin-bottom:0"></p>
+    <form id="famuserf" hidden><details id="famuserd"><summary id="famuserb">Cambiar</summary><label>Usuario nuevo<input id="famnew" maxlength="40" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="off" required></label><p class="mut small-t">Una sola palabra. Avisales a todos: con el anterior ya no se entra. Las claves no cambian.</p><button class="pri" type="submit">Guardar usuario</button></details></form>
     <div class="fam">
       <div class="stack">
         <div class="invite" id="fresh" role="status" hidden></div>
@@ -225,42 +237,49 @@
         <div class="hintrow"><p class="mut small-t" id="ucodeh"></p><button type="button" class="small" id="suggestcode">Sugerir una</button></div>
         <label class="check" id="uadultl"><input type="checkbox" id="uadult" required><span id="uadultt"></span></label>
         <div class="acts" style="display:flex;gap:10px"><button class="pri" type="submit" id="usersave">Agregar</button><button type="button" id="usercancel" hidden>Cancelar</button></div>
+        <button type="button" class="dn" id="userdel" hidden>Borrar a esta persona</button>
       </form>
     </div>
     <h3 style="font-size:22px;margin:28px 0 6px">Quién usó la app</h3>
     <div class="scroll"><table><thead><tr><th>Persona</th><th>Fecha</th><th>Horario</th><th>Duración</th></tr></thead><tbody id="visits"></tbody></table></div>
+    <details class="org" id="famdel" hidden><summary>Borrar la familia</summary><form id="famdelf"><p style="margin:0">Se borran todas las personas y todo lo que cargaron. No se puede deshacer.</p><label>Tu clave<input id="famdelc" class="pin" type="password" autocomplete="current-password" required></label><button type="submit" class="dn">Borrar todo</button></form></details>
   </div>
 </section>
 
 <section id="reglas">
   <div class="wrap">
     <h2>Reglas del juego</h2>
-    <p class="mut padres">Los cambios se guardan solos. Cambiar un monto no modifica movimientos ya registrados ni transferencias ya hechas.</p>
+    <p class="mut padres">Los cambios se guardan solos. Cambiar un monto no modifica movimientos ya registrados ni lo que ya se entregó.</p>
     <p class="mut" id="kidrules" hidden>Las reglas las ponen los padres. Si te parece que alguna no es justa, hablalo en familia.</p>
     <div id="kidrulebox" hidden></div>
     <div class="padres">
     <div class="cfg">
+      <label>Qué reciben<select data-cfg="kind"><option value="plata">Plata</option><option value="otra">Otra cosa</option></select></label>
+      <label class="cosa">Qué cosa<input data-cfg="thing" maxlength="24"></label>
       <label>Mensualidad base<input data-cfg="base" type="number" min="0" step="1000"></label>
-      <label>Día de transferencia<input data-cfg="day" type="number" min="1" max="28"></label>
-      <label>Hora de trabajo en enero ($, después ajusta por IPC)<input data-cfg="hora" type="number" min="1" step="100"></label>
-      <label>Dólar de referencia ($ por US$)<input data-cfg="usd" type="number" min="1" step="5"></label>
-      <label>Fecha de esa cotización<input data-cfg="usdDate" type="date"></label>
+      <label>Día en que la reciben<input data-cfg="day" type="number" min="1" max="28"></label>
+      <label class="plata">Hora de trabajo en enero ($, después ajusta por IPC)<input data-cfg="hora" type="number" min="1" step="100"></label>
+      <label class="plata">Dólar MEP<select data-cfg="usdAuto"><option value="si">Se actualiza solo</option><option value="no">Lo cargo a mano</option></select></label>
+      <label class="plata amano">Valor del dólar ($ por US$)<input data-cfg="usd" type="number" min="1" step="any"></label>
+      <label class="plata amano">Fecha de esa cotización<input data-cfg="usdDate" type="date"></label>
     </div>
     <div class="scroll"><table class="rt rulest"><thead><tr><th>Regla</th><th>Tipo</th><th>Monto</th><th>Se cuenta</th><th></th></tr></thead><tbody id="rules"></tbody></table></div>
     <p><button id="addr" type="button">Agregar regla</button></p>
     <h3 style="font-size:22px;margin:28px 0 6px">Premios por módulos de aprendizaje</h3>
-    <p class="mut" style="margin:0 0 12px;max-width:70ch">El premio se suma todos los meses desde la transferencia siguiente al examen. Si cambiás un monto, los módulos ya rendidos mantienen el premio que tenían.</p>
+    <p class="mut" style="margin:0 0 12px;max-width:70ch">El premio se suma todos los meses desde la <span class="pago">transferencia</span> siguiente al examen. Si cambiás un monto, los módulos ya rendidos mantienen el premio que tenían.</p>
     <div class="cfg" id="modcfg"></div>
+    <div class="plata">
     <h3 style="font-size:22px;margin:28px 0 6px">Ajuste por inflación (IPC general, INDEC)</h3>
     <p class="mut" style="margin:0 0 12px;max-width:70ch">La mensualidad y el valor de la hora de trabajo se actualizan con el último IPC publicado antes de cada transferencia: la de febrero ajusta por el IPC de diciembre, la de marzo por el de enero, y así. Enero arranca con la base. Si un IPC todavía no está cargado, ese mes no ajusta.</p>
     <div class="scroll"><table class="rt ipct"><thead><tr><th>Transferencia</th><th style="text-align:left">IPC que aplica</th><th>IPC mensual (%)</th><th>Mensualidad</th><th>En dólares</th><th>Hora de trabajo</th></tr></thead><tbody id="ipct"></tbody></table></div>
     <p class="mut" id="ipcsum" style="font-size:15px"></p>
     </div>
+    </div>
   </div>
 </section>
 </main>
 
-<footer class="wrap" id="pie" style="padding:24px 20px 48px;font-size:14px"><p id="install" style="margin-top:0">Para tenerla a mano, abrí el menú del navegador y elegí “Agregar a inicio”.</p><span class="mut">Montos en pesos argentinos. Año <span id="year"></span>. Para que los adultos sepan quién usa la app y se puedan arreglar las fallas, se guardan la fecha y la duración de cada visita, el tipo de celular y los errores.</span></footer>
+<footer class="wrap" id="pie" style="padding:24px 20px 48px;font-size:14px"><p id="install" style="margin-top:0">Para tenerla a mano, abrí el menú del navegador y elegí “Agregar a inicio”.</p><span class="mut"><span class="plata">Montos en pesos argentinos. </span>Año <span id="year"></span>. Para que los adultos sepan quién usa la app y se puedan arreglar las fallas, se guardan la fecha y la duración de cada visita, el tipo de celular y los errores.</span></footer>
 
 <nav class="tabs" id="tabs" aria-label="Secciones"></nav>
 </div>

@@ -7,11 +7,13 @@ import { ICON, TIPS, CONCEPTS, exercise, isStale, lessonFor, levelOf, nextOf, re
 import { closeFull, hideFull, showFull, startLesson } from './lesson.js';
 import { celebrate, primeAudio } from './party.js';
 import { songUrls } from './song.js';
-import { cleanCode, codeInLink, suggestCode } from './code.js';
-import { controlHead, controlHtml, issuesText } from './control.js';
+import { cleanCode, cleanFamily, codeInLink, suggestCode } from './code.js';
+import { closeStart, inviteText, openStart } from './start.js';
+import { controlHead, controlHtml, issuesText, moment } from './control.js';
 
 const POLL_MS = 30_000;
-const COLORS = ['var(--ca)', 'var(--fe)', 'var(--up)', 'var(--dn)'];
+const DOLAR_MS = 3 * 60_000;
+const COLORS = ['var(--k1)', 'var(--k2)', 'var(--k3)', 'var(--k4)'];
 const INITIALS = ['E', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
 const UNITS = { vez: 'por vez', materia: 'por materia', mes: 'por mes' };
 
@@ -65,13 +67,24 @@ async function api(method, path, body) {
 }
 
 let toastT;
-function toast(text, error = false) {
+function toast(text, error = false, undo = null) {
   const t = $('#toast');
   t.textContent = text;
+  t.classList.toggle('act', !!undo);
+  if (undo) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = 'Deshacer';
+    b.onclick = () => {
+      t.hidden = true;
+      undo();
+    };
+    t.append(b);
+  }
   t.classList.toggle('err', error);
   t.hidden = false;
   clearTimeout(toastT);
-  toastT = setTimeout(() => (t.hidden = true), error ? 7000 : 3500);
+  toastT = setTimeout(() => (t.hidden = true), undo ? 8000 : error ? 7000 : 3500);
 }
 
 /** Ejecuta una acción contra el servidor, avisa el resultado y actualiza la pantalla. */
@@ -112,7 +125,23 @@ async function refresh(ahead) {
 }
 
 // ---------- Entrada ----------
-// El link es uno solo para todos. Los que se mandaron antes traían la clave: ahora solo la dejan escrita.
+// El link es uno solo para todos, de cualquier familia. Los que se mandaron antes traían la clave: ahora solo la dejan escrita.
+const FAMILY_KEY = 'familia';
+/** El usuario de la familia que entró en este dispositivo: '' si entra sin usuario, null si todavía no entró nadie. */
+function lastFamily() {
+  try {
+    return localStorage.getItem(FAMILY_KEY);
+  } catch {
+    return null;
+  }
+}
+function keepFamily(user) {
+  try {
+    if (user === null) localStorage.removeItem(FAMILY_KEY);
+    else localStorage.setItem(FAMILY_KEY, user);
+  } catch {}
+}
+
 const linkCode = () => codeInLink(location.hash);
 const dropHash = () => history.replaceState(null, '', location.pathname);
 
@@ -126,11 +155,12 @@ function shown() {
   if (!document.hidden) openMs = Math.round(performance.now());
 }
 
-const gateHtml = (mode, title, html) => {
+const gateHtml = (mode, title, html, first = false) => {
   $('#gateform').dataset.mode = mode;
   $('#gatetitle').textContent = title;
   $('#gateform').innerHTML = html;
-  $('#gate').classList.toggle('compact', mode === 'setup');
+  $('#gate').classList.toggle('compact', mode === 'setup' || mode === 'families');
+  $('#gate').classList.toggle('first', first);
   scrollTo(0, 0);
   shown();
 };
@@ -142,12 +172,13 @@ const secretCode = `<span class="peek">${codeInput('id="code" type="password" au
 const errorLine = (text = '') => `<p class="dn" id="gerr" role="alert">${esc(text)}</p>`;
 const waitText = (seconds) => (seconds ? ` Faltan ${seconds < 90 ? `${seconds} segundos` : `${Math.ceil(seconds / 60)} minutos`}.` : '');
 const failText = (e) => e.message + waitText(e.data?.retryInSeconds);
-const CODE_HINT = 'La que quieras: números, letras o las dos cosas, tan larga como quieras. Un teléfono o un cumpleaños sirven, pero los conoce toda la familia.';
+const CODE_HINT = 'La que quieras: números, letras o las dos cosas, desde 4 y tan larga como quieras. Un teléfono o un cumpleaños sirven, pero los conoce toda la familia.';
 
 /** Al abrir, los datos se piden junto con la sesión: si ya estaba adentro, se ahorra una ida y vuelta. */
 async function showGate(opening) {
   const ahead = opening === true && api('GET', 'state').catch(() => null);
   hideFull();
+  closeStart();
   S = null;
   fresh = null;
   lastRaw = '';
@@ -190,15 +221,40 @@ function showSetup(ready) {
 }
 
 function showLogin(code) {
+  // Los links con la clave adentro son de cuando había una sola familia, que entra sin usuario.
+  const known = code ? '' : lastFamily();
+  const asks = known === null;
   gateHtml(
     'login',
     BRAND,
-    `<label for="code">Poné tu clave</label>${secretCode}
+    `${asks
+      ? `<label>Usuario de la familia<input name="family" maxlength="40" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="next" placeholder="Si no tenés, dejalo vacío"></label>`
+      : `<div class="fam1"><span>${known ? `Familia <b>${esc(known)}</b>` : 'Tu familia ya entró acá'}</span><button type="button" id="otherfam">Soy de otra</button></div><input name="family" type="text" autocomplete="username" value="${esc(known)}" hidden>`}
+     <label for="code">Tu clave</label>${secretCode}
      ${errorLine()}<button class="pri" type="submit">Entrar</button>
-     <p class="mut small-t">La ponés una sola vez en este dispositivo. Si no tenés, te la da un adulto de tu familia.</p>`,
+     <p class="or">¿Es la primera vez en tu casa?</p><button type="button" id="newfam">Crear mi familia</button>`,
+    asks,
   );
-  $('#gateform input').value = code;
+  $('#code').value = code;
   // Con el dedo, que el teclado no tape la entrada antes de verla.
+  if (!matchMedia('(pointer: coarse)').matches) $(asks ? '#gateform [name=family]' : '#code').focus();
+}
+
+/** Alta de una familia nueva. La hace un adulto, que después agrega a los demás. */
+function showSignup() {
+  gateHtml(
+    'families',
+    'Creá tu familia',
+    `<label>Usuario de la familia<input name="user" maxlength="40" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="next" placeholder="Ej.: losperez" required></label>
+     <p class="mut small-t">Una sola palabra. Lo van a usar todos en tu casa para entrar.</p>
+     <label>Tu nombre<input name="name" maxlength="40" autocomplete="given-name" enterkeyhint="next" required></label>
+     <label>Tu clave o PIN${codeInput('autocomplete="new-password" required')}</label>
+     <p class="mut small-t">Números o letras, desde 4. Anotala: si la olvidás, nadie de tu familia la puede cambiar.</p>
+     <label class="check"><input type="checkbox" name="adult" required><span>Soy mayor de 18 años</span></label>
+     ${errorLine()}<button class="pri" type="submit">Crear mi familia</button>
+     <button type="button" id="haveuser">Ya tengo usuario</button>
+     <p class="mut small-t">Es una versión de prueba. Lo que cargues lo ve solo tu familia; el control de quien administra la app muestra cuánto la usa cada una, sin nombres ni respuestas. Podés borrar todo cuando quieras.</p>`,
+  );
   if (!matchMedia('(pointer: coarse)').matches) $('#gateform input').focus();
 }
 
@@ -209,28 +265,41 @@ async function enter(data) {
   control = null;
   controlAt = 0;
   tab = '';
-  $('#uadult').checked = false; // lo confirma cada persona que entra
-  resetUserForm();
   await refresh(data);
   if (!S) {
     // Se cortó la conexión justo al entrar: la sesión ya está abierta, alcanza con reintentar.
     if (!$('#gateform').querySelector('[type=submit]:enabled, #retry')) showRetry('Sin conexión. Revisá internet y probá de nuevo.');
     return;
   }
+  $('#uadult').checked = false; // lo confirma cada persona que entra
+  resetUserForm();
   openApp();
 }
 
 function openApp() {
   loadUnsent();
   sendPractice();
+  keepFamily(S.family.user);
   $('#gate').hidden = true;
   $('#gateform').innerHTML = '';
-  $('#app').hidden = false;
+  // Quien creó la familia pasa una vez por los primeros pasos.
+  const starting = !S.family.started && S.family.owner === S.me.id;
+  if (starting) openStart({ state: () => S, api, act, toast, copy, sure, done: endStart });
+  $('#app').hidden = starting;
   openSection();
   scrollTo(0, 0);
   shown();
+  loadDolar();
   api('POST', 'opened', { ms: openMs, device: window.jf.device(), screen: window.jf.screen() }).catch(() => {});
   openMs = null;
+}
+
+function endStart() {
+  closeStart();
+  $('#app').hidden = false;
+  tab = '';
+  renderTabs();
+  scrollTo(0, 0);
 }
 
 /** Uso y errores, como mucho una vez por minuto. */
@@ -272,17 +341,32 @@ $('#gateform').addEventListener('submit', async (e) => {
   } catch (err) {
     $('#gerr').textContent = failText(err);
     btn.disabled = false;
-    f.querySelector('.pin')?.select();
+    if (err.data?.field) f.elements[err.data.field].select();
+    else f.querySelector('.pin')?.select();
   }
 });
 
 // ---------- Formatos ----------
-const pesos = (n) => `$${Math.abs(Math.round(n)).toLocaleString('es-AR')}`;
-const fmt = (n) => (n < 0 ? '−' : '') + pesos(n);
-const sg = (n) => (n > 0 ? '+' : n < 0 ? '−' : '') + pesos(n);
-const U = (n) => `US$ ${(n / cfg.usd).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-const UU = (n) => ` <span class="usd">${U(n)}</span>`;
+const digits = (n) => Math.abs(Math.round(n)).toLocaleString('es-AR');
+const pesos = (n) => `${n < 0 ? '−' : ''}$${digits(n)}`;
+// Cada familia elige qué recibe: plata u otra cosa (minutos, puntos…), que no tiene dólares, inflación ni horas de trabajo.
+const money = () => cfg.kind !== 'otra';
+const unit = () => (money() ? '' : ` ${esc(cfg.thing)}`);
+const num = (n) => (money() ? pesos(n) : (n < 0 ? '−' : '') + digits(n)); // para tablas y listas, donde qué es ya se sabe
+const fmt = (n) => num(n) + unit();
+const big = (n) => `${num(n)}${money() ? '' : `<small>${esc(cfg.thing)}</small>`}`;
+const sg = (n) => (n > 0 ? '+' : n < 0 ? '−' : '') + num(Math.abs(n));
+// Para avisos, que son texto y no HTML.
+const plain = (n) => (money() ? pesos(n) : `${digits(n)} ${cfg.thing}`);
+const pay = () => (money() ? 'transferencia' : 'entrega');
+// Si no hay cotización, o un adulto prefiere cargarla a mano, vale la de Reglas.
+const liveDolar = () => (cfg.usdAuto === false ? null : S.dolar);
+const dolar = () => liveDolar()?.value ?? cfg.usd;
+const cents = (n) => n.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const U = (n) => `US$ ${(n / dolar()).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const UU = (n) => (money() ? ` <span class="usd">${U(n)}</span>` : '');
 const pc = (v) => `${v > 0 ? '+' : ''}${(+v).toLocaleString('es-AR', { maximumFractionDigits: 2 })}%`;
+const todayOf = (ts) => new Date(ts).toLocaleDateString('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' }); // AAAA-MM-DD
 const time = (t) => new Date(t).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' });
 const duration = (minutes) => {
   const h = Math.floor(minutes / 60);
@@ -322,15 +406,20 @@ const picked = (name) => $(`input[name=${name}]:checked`)?.value;
 function render() {
   const parent = isParent();
   document.body.classList.toggle('kid-mode', !parent);
+  document.body.classList.toggle('otra', !money());
+  $$('.pago').forEach((x) => (x.textContent = pay()));
   $('#mode').innerHTML = `<span class="lg">${S.me.admin ? 'Administradora' : parent ? 'Modo padres' : 'Modo hijos'} · </span>${esc(S.me.name)}`;
   $('#kidrules').hidden = parent;
   $('#year').textContent = YEAR;
   const names = new Intl.ListFormat('es').format(S.kids.map((k) => k.name));
-  $('#intro').textContent = `Presupuesto ${YEAR}${names && ` de ${names}`}: la mensualidad llega el día ${cfg.day}, y lo que pasa durante el mes suma o resta en la transferencia siguiente.`;
+  $('#intro').textContent = `Presupuesto ${YEAR}${names && ` de ${names}`}: la mensualidad llega el día ${cfg.day}, y lo que pasa durante el mes suma o resta en la ${pay()} siguiente.`;
   $$('.needs-kids').forEach((x) => (x.hidden = !S.kids.length));
+  $('#cronometro').hidden ||= !money();
   renderPickers();
   renderTick();
   renderHello();
+  renderQuick();
+  renderDolar();
   renderSteps();
   renderInbox();
   renderLearnSum();
@@ -366,23 +455,26 @@ const HOME = { kid: 'aprender', parent: 'plata' };
 const TABS = {
   kid: [
     ['tareas', 'star', 'Hoy'],
-    ['plata', 'wallet', 'Mi plata', 'estado', 'movimientos'],
+    ['plata', 'wallet', 'Mi cuenta', 'estado', 'movimientos'],
     ['aprender', 'book', 'Aprender'],
     ['cronometro', 'play', 'Jugar', 'simulador'],
+    ['simulador', 'play', 'Jugar'], // sin plata no hay cronómetro
     ['reglas', 'rules', 'Reglas', 'pie'],
   ],
   parent: [
     ['plata', 'home', 'Resumen', 'estado'],
     ['tareas', 'star', 'Tareas'],
-    ['registrar', 'plus', 'Registrar', 'movimientos'],
+    ['registrar', 'plus', 'Premiar', 'movimientos'],
     ['aprender', 'book', 'Aprender', 'cronometro', 'simulador'],
     ['familia', 'people', 'Familia', 'reglas', 'pie'],
   ],
 };
 const sectionsOf = ([first, , , ...rest]) => [first, ...rest];
 
+const tabsNow = () => TABS[S.me.role].filter((t) => !$(`#${t[0]}`).hidden && (t[0] !== 'simulador' || !money()));
+
 function renderTabs() {
-  const list = TABS[S.me.role].filter((t) => !$(`#${t[0]}`).hidden);
+  const list = tabsNow();
   if (!list.some((t) => t[0] === tab)) tab = HOME[S.me.role];
   const open = sectionsOf(list.find((t) => t[0] === tab));
   const pending = isParent() && S.attempts.some((a) => a.status === 'pending');
@@ -393,7 +485,7 @@ function renderTabs() {
 /** Abre la sección que nombra la dirección (#aprender). Así también funciona el botón Atrás del celular. */
 function openSection() {
   const id = location.hash.slice(1);
-  const t = S && TABS[S.me.role].find((x) => sectionsOf(x).includes(id));
+  const t = S && tabsNow().find((x) => sectionsOf(x).includes(id));
   if (!t) return;
   tab = t[0];
   renderTabs();
@@ -422,30 +514,136 @@ function renderTick() {
   const i = next();
   if (i < 12) {
     const days = Math.round((Date.UTC(YEAR, i, cfg.day) - Date.parse(S.today)) / 864e5);
-    parts.push(`<span>Próxima transferencia <b>${day(i)}</b> · ${days <= 0 ? 'hoy' : days === 1 ? 'falta 1 día' : `faltan ${days} días`}</span>`);
+    parts.push(`<span>Próxima ${pay()} <b>${day(i)}</b> · ${days <= 0 ? 'hoy' : days === 1 ? 'falta 1 día' : `faltan ${days} días`}</span>`);
   }
   for (const k of S.kids) {
     const amount = nextAmount(k.id);
     const base = bases(cfg)[Math.min(11, nextFor(k.id))].b;
     const d = base ? ((amount - base) / base) * 100 : 0;
-    parts.push(`<span>${esc(k.name.toUpperCase())} <b>${fmt(amount)}</b> (${U(amount)}) ${d > 0 ? '▲' : d < 0 ? '▼' : '='} ${Math.abs(d).toFixed(0)}%</span>`);
+    parts.push(`<span>${esc(k.name.toUpperCase())} <b>${fmt(amount)}</b>${money() ? ` (${U(amount)})` : ''} ${d > 0 ? '▲' : d < 0 ? '▼' : '='} ${Math.abs(d).toFixed(0)}%</span>`);
   }
-  parts.push(`<span>Dólar de referencia <b>$${cfg.usd.toLocaleString('es-AR')}</b></span><span>Hora de trabajo <b>${fmt(hourNow())}</b> (${U(hourNow())})</span>`);
+  if (money()) parts.push(`<span>Dólar MEP <b>$${cents(dolar())}</b></span><span>Hora de trabajo <b>${fmt(hourNow())}</b> (${U(hourNow())})</span>`);
   $('#tick').innerHTML = parts.join('');
 }
 
-/** Inicio de los adultos: saludo, lo próximo que hay que transferir y los dos accesos que no están en la barra. */
+/** Inicio de los adultos: saludo, lo próximo que hay que transferir y, enseguida, premiar o multar. */
 function renderHello() {
   if (!isParent()) return;
   const month = Math.min(12, ...S.kids.map((k) => nextFor(k.id)));
   const due = S.kids.filter((k) => nextFor(k.id) === month);
   const money =
     S.kids.length && month < 12
-      ? `<p>Próxima transferencia, ${day(month)}</p><div class="big">${fmt(due.reduce((a, k) => a + nextAmount(k.id), 0))}</div><p>${due.length > 1 ? 'Entre' : 'Para'} ${esc(listNames(due))}.</p>`
+      ? `<p>Próxima ${pay()}, ${day(month)}: <b>${fmt(due.reduce((a, k) => a + nextAmount(k.id), 0))}</b>${due.length > 1 ? ' en total' : ` para ${esc(due[0].name)}`}.</p>`
       : '<p>Acá vas a ver la mensualidad de los chicos y cómo vienen aprendiendo.</p>';
   // A quien administra le importa cómo anda la app; la plata de cada chico la ve igual, en su tarjeta.
   const head = !S.me.admin ? money : control ? controlHead(control) : '<p>Buscando cómo anda la app…</p>';
-  $('#hello').innerHTML = `<h2>¡Hola, ${esc(S.me.name)}!</h2>${head}<div class="acts pair"><button type="button" class="pri" id="applink">Compartir la app</button><button type="button" data-uedit="${S.me.id}">Cambiar mi clave</button></div>`;
+  $('#hello').innerHTML = `<h2>¡Hola, ${esc(S.me.name)}!</h2>${head}`;
+  $('#mycode').dataset.uedit = S.me.id;
+}
+
+// ---------- Premiar o multar ----------
+// Lo que más hace un adulto: elegir a quién y qué, dos toques. Se registra con la fecha de hoy y se puede deshacer.
+const KINDS = { premio: ['Premiar', 'Premio', '+'], costo: ['Multar', 'Multa', '−'] };
+let quick = null; // { kid, type, other }: la lista abierta
+let applying = false;
+
+const quickDate = () => (S.today < `${YEAR}-01-01` ? `${YEAR}-01-01` : S.today > `${YEAR}-12-31` ? `${YEAR}-12-31` : S.today);
+/** Dónde se va a ver lo que se registre hoy: la primera transferencia que lo incluye. */
+function quickNext(kid) {
+  const { rows, dec } = account(kid);
+  let i = startIndex(quickDate());
+  while (i < 12 && rows[i].paid) i++;
+  return { when: i < 12 ? day(i) : `${cfg.day} de enero de ${YEAR + 1}`, amount: i < 12 ? rows[i].t : dec.t };
+}
+
+function quickPanel(kid) {
+  const { type, other } = quick;
+  const [verb, , sign] = KINDS[type];
+  if (other)
+    return `<form class="qother" data-kid="${kid}"><label>Motivo<input name="name" maxlength="80" autocomplete="off" enterkeyhint="next" required></label>
+      <label>${money() ? 'Monto en pesos' : `Cuánto (${esc(cfg.thing)})`}<input name="amount" type="number" min="1" max="1000000000" step="1" inputmode="numeric" required></label>
+      <div class="acts"><button type="submit" class="pri">${verb}</button><button type="button" data-qother="">Volver</button></div></form>`;
+  // Para que dos adultos no apliquen lo mismo dos veces.
+  const today = S.events.filter((e) => e.kid === kid && e.date === quickDate() && todayOf(e.ts) === S.today);
+  return `${today.length ? `<p class="qtoday">Hoy ya tiene: ${today.map((e) => `${esc(e.name)} (${KINDS[e.type][2]}${num(e.amount * e.qty)})`).join(', ')}.</p>` : ''}
+    <div class="qrules">${cfg.rules
+      .filter((r) => r.type === type)
+      .map((r) => `<button type="button" class="q-${type}" data-apply="${esc(r.id)}"><span>${esc(r.name)}</span><b>${sign}${num(r.amount)}</b></button>`)
+      .join('')}<button type="button" data-qother="1">Otro motivo…</button></div>`;
+}
+
+function renderQuick() {
+  if (!isParent() || editingIn('.qother')) return;
+  const html = S.kids
+    .map((k) => {
+      const { when, amount } = quickNext(k.id);
+      const open = quick?.kid === k.id && quick.type;
+      return `<div class="qk"><div class="qhd"><b>${esc(k.name)}</b><span>${when}: <b>${fmt(amount)}</b></span></div>
+        <div class="qbt">${Object.entries(KINDS)
+          .map(([type, [verb, , sign]]) => `<button type="button" class="q-${type}" data-quick="${type}" data-kid="${k.id}" aria-expanded="${open === type}" aria-label="${verb} a ${esc(k.name)}"><i aria-hidden="true">${sign}</i>${verb}</button>`)
+          .join('')}</div>${open ? `<div class="qpan">${quickPanel(k.id)}</div>` : ''}</div>`;
+    })
+    .join('');
+  $$('.quick').forEach((x) => (x.innerHTML = html));
+}
+
+async function applyQuick(box, kid, type, what) {
+  if (applying) return;
+  applying = true;
+  $$('.qpan button').forEach((x) => (x.disabled = true));
+  const name = kidById(kid).name;
+  const made = await act(async () => {
+    const r = await api('POST', 'events', { kid, qty: 1, date: quickDate(), note: '', ...what });
+    quick = null;
+    document.activeElement?.blur();
+    return r;
+  });
+  applying = false;
+  renderQuick();
+  if (!made) return;
+  const e = S.events.find((x) => x.id === made.id);
+  box.querySelector(`[data-quick=${type}][data-kid="${kid}"]`)?.focus({ preventScroll: true });
+  toast(`${KINDS[type][1]} para ${name}: ${e ? `${e.name}, ${KINDS[type][2]}\u2060${plain(e.amount)}` : 'listo'}.`, false, () => act(() => api('DELETE', `events/${made.id}`), `Deshecho. ${name} queda como antes.`));
+}
+
+// ---------- Dólar MEP ----------
+/** La cuenta de la próxima mensualidad, escrita como se haría en una calculadora. */
+function sumOf(k) {
+  const i = nextFor(k.id);
+  if (i > 11) return '';
+  const x = account(k.id).rows[i];
+  const parts = [[x.b, 'mensualidad'], [x.mb, 'módulos'], [x.p, 'premios'], [-x.c, 'multas'], [x.carry, x.carry < 0 ? 'deuda' : 'a favor']].filter(([v], j) => !j || v);
+  const usd = x.t / dolar();
+  return `<li><b>${isParent() ? `${esc(k.name)}, ` : 'Lo que te toca '}el ${day(i)}</b>
+    <span class="calc">${parts.map(([v, what], j) => `${j ? (v < 0 ? ' − ' : ' + ') : ''}${pesos(Math.abs(v))} <small>${what}</small>`).join('')} = <b>${pesos(x.t)}</b></span>${x.next < 0 ? `<span class="mut small-t">Da menos que cero: recibe $0 y debe ${pesos(-x.next)} para el mes siguiente.</span>` : ''}
+    <span class="calc">${pesos(x.t)} ÷ $${cents(dolar())} = <b>US$ ${cents(usd)}</b></span></li>`;
+}
+
+function renderDolar() {
+  $('#dolar').hidden = !money();
+  if (!money()) return;
+  const live = liveDolar();
+  $('#dolarnow').innerHTML = `<div class="big">$${cents(dolar())}</div><p class="mut">${live ? `Precio para comprar un dólar, ${moment(live.at)}. Se actualiza solo.` : cfg.usdAuto === false ? `Lo cargó un adulto con el valor del ${+cfg.usdDate.slice(8)} de ${MONTHS[+cfg.usdDate.slice(5, 7) - 1]}.` : 'Todavía no llegó la cotización de hoy: este es el último valor cargado a mano.'}</p>`;
+  $('#dolarhow').innerHTML = `<ol>${S.kids.map(sumOf).join('')}</ol>
+    <p>Hacé las mismas cuentas en una calculadora: tienen que dar igual.</p>
+    <p>Para controlar el dólar, buscá “dólar MEP hoy” en cualquier diario. Puede haber unos pesos de diferencia, porque cada página lo calcula en otro momento. Se mueve de lunes a viernes mientras abre la Bolsa; el resto del tiempo vale el último precio.</p>${live ? `<p class="mut small-t">Fuente: ${esc(live.source)}</p>` : ''}`;
+  if (!editingIn('#conv') && !$('#convn').value && S.kids.length) $('#convn').value = nextAmount(S.kids[0].id);
+  convert();
+}
+
+function convert() {
+  const n = Math.max(0, +$('#convn').value || 0);
+  $('#convr').innerHTML = `${pesos(n)} ÷ $${cents(dolar())} = <b>US$ ${cents(n / dolar())}</b>`;
+}
+
+async function loadDolar() {
+  if (!S || document.hidden || !money() || cfg.usdAuto === false) return;
+  try {
+    const { dolar: q } = await api('GET', 'dolar');
+    if (!S || !q || (q.value === S.dolar?.value && q.at === S.dolar.at)) return;
+    S.dolar = q;
+    render();
+  } catch {} // se queda con la última; vuelve a probar sola
 }
 
 /** Lo que falta para arrancar. Desaparece solo cuando está todo. */
@@ -487,7 +685,7 @@ function carryLine(x) {
   if (!x.carry) return '';
   return x.carry < 0
     ? `<span>Deuda que venía arrastrando</span><span class="dn">${sg(x.carry)}</span>`
-    : `<span>Diferencia a favor de una transferencia anterior</span><span class="up">${sg(x.carry)}</span>`;
+    : `<span>Diferencia a favor de una ${pay()} anterior</span><span class="up">${sg(x.carry)}</span>`;
 }
 
 function renderKids() {
@@ -505,44 +703,44 @@ function renderKids() {
       let lines;
       if (i < 12) {
         const x = r.rows[i];
-        const ipc = !i ? '' : ` <span class="mut">(IPC ${ipcName(i)} ${x.ipc === null ? 'pendiente' : pc(x.ipc)})</span>`;
-        head = `Próxima transferencia · ${day(i)}`;
+        const ipc = !i || !money() ? '' : ` <span class="mut">(IPC ${ipcName(i)} ${x.ipc === null ? 'pendiente' : pc(x.ipc)})</span>`;
+        head = `Próxima ${pay()} · ${day(i)}`;
         lines =
           `<span>Mensualidad de ${MONTHS[i]}${ipc}</span><span>${fmt(x.b)}${UU(x.b)}</span>` +
           (x.mb ? `<span>Premio por módulos aprobados</span><span class="up">${sg(x.mb)}</span>` : '') +
           (i
-            ? `<span>Premios de ${MONTHS[i - 1]}</span><span class="up">${sg(x.p)}</span><span>Costos de ${MONTHS[i - 1]}</span><span class="dn">${sg(-x.c)}</span>`
-            : '<span class="mut">Primera mensualidad del año, sin ajuste por IPC</span><span></span>') +
+            ? `<span>Premios de ${MONTHS[i - 1]}</span><span class="up">${sg(x.p)}</span><span>Multas de ${MONTHS[i - 1]}</span><span class="dn">${sg(-x.c)}</span>`
+            : money() ? '<span class="mut">Primera mensualidad del año, sin ajuste por IPC</span><span></span>' : '') +
           carryLine(x) +
           (x.next < 0 ? `<span>Queda debiendo para el mes siguiente</span><span class="dn">${sg(x.next)}</span>` : '');
       } else {
         head = `Pendiente para el ${cfg.day} de enero de ${YEAR + 1}`;
-        lines = `<span>Premios de diciembre</span><span class="up">${sg(r.dec.p)}</span><span>Costos de diciembre</span><span class="dn">${sg(-r.dec.c)}</span>${carryLine(r.dec)}`;
+        lines = `<span>Premios de diciembre</span><span class="up">${sg(r.dec.p)}</span><span>Multas de diciembre</span><span class="dn">${sg(-r.dec.c)}</span>${carryLine(r.dec)}`;
       }
       const cur = r.pr[m - 1] - r.co[m - 1];
       const now =
         y === YEAR
           ? `<div class="now">En lo que va de ${MONTHS[m - 1]}: <b class="${cur > 0 ? 'up' : cur < 0 ? 'dn' : ''}">${sg(cur)}</b> → se aplica el ${dayAfter(m - 1)}</div>`
           : y < YEAR
-            ? `<div class="now">El año arranca el 1 de enero. Lo que pase en enero se ve en la transferencia del ${day(1)}.</div>`
+            ? `<div class="now">El año arranca el 1 de enero. Lo que pase en enero se ve en la ${pay()} del ${day(1)}.</div>`
             : '';
       const top = Math.max(cfg.base * 1.5, ...r.rows.map((x) => Math.max(x.t, x.b))) || 1;
       const total = r.rows.reduce((a, x) => a + x.t, 0);
       const sum = (l) => l.reduce((a, b) => a + b, 0);
-      const pay = isParent() && i < 12 && i <= next() ? `<button type="button" class="pri pay" data-pay="${i}" data-kid="${k.id}" data-amount="${amount}">Marcar como transferida (${fmt(amount)})</button>` : '';
+      const mark = isParent() && i < 12 && i <= next() ? `<button type="button" class="pri pay" data-pay="${i}" data-kid="${k.id}" data-amount="${amount}">Marcar como ${money() ? 'transferida' : 'entregada'} (${fmt(amount)})</button>` : '';
       return `<article class="kid" style="--k:${color(k)}">
       <div class="khd"><h3>${esc(k.name)}</h3>
       <div class="lab">${head}</div>
-      <div class="big">${fmt(amount)}</div><div class="usd">${U(amount)}</div></div>
+      <div class="big">${big(amount)}</div>${money() ? `<div class="usd">${U(amount)}</div>` : ''}</div>
       <div class="brk">${lines}</div>
-      ${pay}
-      <div class="clock"><b>⏱ ${H(amount)} de trabajo de tu familia</b><div class="mut" style="font-size:14px">Cada cuadradito es 1 hora, a ${fmt(hourNow())} la hora.</div><div class="pips">${pips(amount)}</div></div>
+      ${mark}
+      ${money() ? `<div class="clock"><b>⏱ ${H(amount)} de trabajo de tu familia</b><div class="mut" style="font-size:14px">Cada cuadradito es 1 hora, a ${fmt(hourNow())} la hora.</div><div class="pips">${pips(amount)}</div></div>` : ''}
       ${now}
-      <div class="bars" role="img" aria-label="Transferencias de ${esc(k.name)} mes a mes en ${YEAR}"><div class="base" style="bottom:${(cfg.base / top) * 100}%"><span>Base inicial ${fmt(cfg.base)}</span></div>${r.rows
+      <div class="bars" role="img" aria-label="${cap(pay())}s de ${esc(k.name)} mes a mes en ${YEAR}"><div class="base" style="bottom:${(cfg.base / top) * 100}%"><span>Base inicial ${num(cfg.base)}</span></div>${r.rows
         .map((x) => `<div class="bar${x.m === i ? ' nx' : ''}${x.t === 0 ? ' zero' : ''}" style="height:${(x.t / top) * 100}%" title="${cap(MONTHS[x.m])}: ${fmt(x.t)}"></div>`)
         .join('')}${r.rows.map((x) => `<i class="bm" style="left:calc(${x.m}*100%/12);bottom:${(x.b / top) * 100}%"></i>`).join('')}</div>
       <div class="ml">${INITIALS.map((l) => `<span>${l}</span>`).join('')}</div>
-      <div class="yr"><span>Recibe en el año: <b>${fmt(total)}</b>${UU(total)}</span><span>Son <b>${Hsum(r.rows)}</b> de trabajo</span><span>Premios: <b class="up">${sg(sum(r.pr))}</b></span><span>Costos: <b class="dn">${sg(-sum(r.co))}</b></span></div>
+      <div class="yr"><span>Recibe en el año: <b>${fmt(total)}</b>${UU(total)}</span>${money() ? `<span>Son <b>${Hsum(r.rows)}</b> de trabajo</span>` : ''}<span>Premios: <b class="up">${sg(sum(r.pr))}</b></span><span>Multas: <b class="dn">${sg(-sum(r.co))}</b></span></div>
     </article>`;
     })
     .join('');
@@ -561,23 +759,23 @@ function renderStatement() {
   const line = (label, v, cls = '') => (v ? `<span>${label}</span><span class="${cls}">${sg(v)}</span>` : '');
   $('#stmtm').innerHTML = rows
     .map(
-      (x) => `<details${x.m === ni ? ' open class="nx"' : ''}><summary><span>${day(x.m)}${x.paid ? ' <b class="up">✓</b>' : ''}</span><b>${fmt(x.t)}</b></summary>
-      <div class="brk"><span>Mensualidad${x.m ? ` <span class="mut">(IPC ${ipcName(x.m)} ${x.ipc === null ? 'pendiente' : pc(x.ipc)})</span>` : ''}</span><span>${fmt(x.b)}</span>
-      ${line('Premio por módulos', x.mb, 'up')}${line('Premios del mes anterior', x.p, 'up')}${line('Costos del mes anterior', -x.c, 'dn')}${line('Deuda o diferencia anterior', x.carry, x.carry < 0 ? 'dn' : 'up')}${x.paid ? '' : line('Queda debiendo', x.next, 'dn')}
-      <span>En dólares</span><span>${U(x.t)}</span><span>Horas de trabajo</span><span>${H(x.t, x.m)}</span></div>${status(x) === dash ? '' : `<p>${status(x)}</p>`}</details>`,
+      (x) => `<details${x.m === ni ? ' open class="nx"' : ''}><summary><span>${day(x.m)}${x.paid ? ' <b class="up">✓</b>' : ''}</span><b>${num(x.t)}</b></summary>
+      <div class="brk"><span>Mensualidad${x.m && money() ? ` <span class="mut">(IPC ${ipcName(x.m)} ${x.ipc === null ? 'pendiente' : pc(x.ipc)})</span>` : ''}</span><span>${num(x.b)}</span>
+      ${line('Premio por módulos', x.mb, 'up')}${line('Premios del mes anterior', x.p, 'up')}${line('Multas del mes anterior', -x.c, 'dn')}${line('Deuda o diferencia anterior', x.carry, x.carry < 0 ? 'dn' : 'up')}${x.paid ? '' : line('Queda debiendo', x.next, 'dn')}
+      ${money() ? `<span>En dólares</span><span>${U(x.t)}</span><span>Horas de trabajo</span><span>${H(x.t, x.m)}</span>` : ''}</div>${status(x) === dash ? '' : `<p>${status(x)}</p>`}</details>`,
     )
     .join('');
   const total = (f) => rows.reduce((a, x) => a + f(x), 0);
   const t = total((x) => x.t);
-  $('#stmt').innerHTML = `<thead><tr><th>Transferencia</th><th>Ajuste IPC</th><th>Mensualidad</th><th>Premio módulos</th><th>Premios mes anterior</th><th>Costos mes anterior</th><th>Deuda o diferencia</th><th>Recibe</th><th>En dólares</th><th>Horas de trabajo</th><th>Estado</th></tr></thead><tbody>${rows
+  $('#stmt').innerHTML = `<thead><tr><th>${cap(pay())}</th><th class="plata">Ajuste IPC</th><th>Mensualidad</th><th>Premio módulos</th><th>Premios mes anterior</th><th>Multas mes anterior</th><th>Deuda o diferencia</th><th>Recibe</th><th class="plata">En dólares</th><th class="plata">Horas de trabajo</th><th>Estado</th></tr></thead><tbody>${rows
     .map(
       (x) => `<tr${x.m === ni ? ' style="font-weight:600"' : ''}><td>${x.m === ni ? '▶ ' : ''}${day(x.m)}</td>
-    <td>${!x.m ? '<span class="mut">inicial</span>' : x.ipc === null ? `<span class="mut">pendiente (${ipcName(x.m)})</span>` : `${pc(x.ipc)} <span class="mut">(${ipcName(x.m)})</span>`}</td>
-    <td>${fmt(x.b)}</td><td class="up">${x.mb ? sg(x.mb) : dash}</td><td class="up">${x.p ? sg(x.p) : dash}</td><td class="dn">${x.c ? sg(-x.c) : dash}</td>
+    <td class="plata">${!x.m ? '<span class="mut">inicial</span>' : x.ipc === null ? `<span class="mut">pendiente (${ipcName(x.m)})</span>` : `${pc(x.ipc)} <span class="mut">(${ipcName(x.m)})</span>`}</td>
+    <td>${num(x.b)}</td><td class="up">${x.mb ? sg(x.mb) : dash}</td><td class="up">${x.p ? sg(x.p) : dash}</td><td class="dn">${x.c ? sg(-x.c) : dash}</td>
     <td class="${x.carry < 0 ? 'dn' : 'up'}">${x.carry ? sg(x.carry) : dash}</td>
-    <td>${fmt(x.t)}${x.next < 0 && !x.paid ? ` <span class="dn">(debe ${fmt(-x.next)})</span>` : ''}</td><td>${U(x.t)}</td><td>${H(x.t, x.m)} <span class="mut" style="font-size:13px">a ${fmt(hourAt(cfg, x.m))}/h</span></td><td>${status(x)}</td></tr>`,
+    <td>${num(x.t)}${x.next < 0 && !x.paid ? ` <span class="dn">(debe ${num(-x.next)})</span>` : ''}</td><td class="plata">${U(x.t)}</td><td class="plata">${H(x.t, x.m)} <span class="mut" style="font-size:13px">a ${fmt(hourAt(cfg, x.m))}/h</span></td><td>${status(x)}</td></tr>`,
     )
-    .join('')}</tbody><tfoot><tr><td><b>Total ${YEAR}</b></td><td></td><td>${fmt(total((x) => x.b))}</td><td class="up">${sg(total((x) => x.mb))}</td><td></td><td></td><td></td><td><b>${fmt(t)}</b></td><td><b>${U(t)}</b></td><td><b>${Hsum(rows)}</b></td><td></td></tr></tfoot>`;
+    .join('')}</tbody><tfoot><tr><td><b>Total ${YEAR}</b></td><td class="plata"></td><td>${num(total((x) => x.b))}</td><td class="up">${sg(total((x) => x.mb))}</td><td></td><td></td><td></td><td><b>${num(t)}</b></td><td class="plata"><b>${U(t)}</b></td><td class="plata"><b>${Hsum(rows)}</b></td><td></td></tr></tfoot>`;
 }
 
 function renderList() {
@@ -595,7 +793,7 @@ function renderList() {
       const k = kidById(e.kid);
       const v = e.amount * e.qty * (e.type === 'premio' ? 1 : -1);
       const [, m, d] = e.date.split('-').map(Number);
-      return `<div class="mv" style="--k:${color(k)}"><span class="dot"></span><div><b>${esc(e.name)}</b>${e.qty > 1 ? ` × ${e.qty}` : ''}<small>${isParent() ? `${esc(k.name)} · ` : ''}${d} de ${MONTHS[m - 1]}${e.note ? ` · ${esc(e.note)}` : ''}</small></div><span class="amt ${v >= 0 ? 'up' : 'dn'}">${sg(v)}<small>${U(Math.abs(v))} · ${H(v)}</small></span>${isParent() ? `<button type="button" data-del="${e.id}">Borrar</button>` : ''}</div>`;
+      return `<div class="mv" style="--k:${color(k)}"><span class="dot"></span><div><b>${esc(e.name)}</b>${e.qty > 1 ? ` × ${e.qty}` : ''}<small>${isParent() ? `${esc(k.name)} · ` : ''}${d} de ${MONTHS[m - 1]}${e.note ? ` · ${esc(e.note)}` : ''}</small></div><span class="amt ${v >= 0 ? 'up' : 'dn'}">${sg(v)}${money() ? `<small>${U(Math.abs(v))} · ${H(v)}</small>` : ''}</span>${isParent() ? `<button type="button" data-del="${e.id}">Borrar</button>` : ''}</div>`;
     })
     .join('');
 }
@@ -608,9 +806,8 @@ function renderRuleOptions() {
       .filter((r) => r.type === t)
       .map((r) => `<option value="${esc(r.id)}">${esc(r.name)} (${t === 'premio' ? '+' : '−'}${fmt(r.amount)} ${UNITS[r.unit]})</option>`)
       .join('');
-  sel.innerHTML = `<optgroup label="Premios">${group('premio')}</optgroup><optgroup label="Costos">${group('costo')}</optgroup>`;
+  sel.innerHTML = `<optgroup label="Premios">${group('premio')}</optgroup><optgroup label="Multas">${group('costo')}</optgroup>`;
   if (cfg.rules.some((r) => r.id === cur)) sel.value = cur;
-  $('#chips').innerHTML = cfg.rules.map((r) => `<button type="button" data-chip="${esc(r.id)}" class="${r.type === 'premio' ? 'up' : 'dn'}">${r.type === 'premio' ? '+' : '−'} ${esc(r.name)}</button>`).join('');
   const d = $('#date');
   d.min = `${YEAR}-01-01`;
   d.max = `${YEAR}-12-31`;
@@ -624,7 +821,7 @@ function renderPreview() {
   const v = r.amount * Math.max(1, +$('#qty').value || 1) * (r.type === 'premio' ? 1 : -1);
   $('#qlab').textContent = r.unit === 'materia' ? 'Cantidad de materias' : r.unit === 'mes' ? 'Cantidad' : 'Cantidad de veces';
   const date = $('#date').value;
-  $('#prev').innerHTML = `<span class="${v >= 0 ? 'up' : 'dn'}">${sg(v)}</span>${UU(Math.abs(v))}<div class="mut" style="font:400 15px Inter,sans-serif">${v >= 0 ? 'Equivale a' : 'Cuesta'} ${H(v)} de trabajo de la familia${date ? ` · se aplica el ${dayAfter(+date.slice(5, 7) - 1)}` : ''}</div>`;
+  $('#prev').innerHTML = `<span class="${v >= 0 ? 'up' : 'dn'}">${sg(v)}</span>${UU(Math.abs(v))}<div class="mut" style="font:400 15px Inter,sans-serif">${money() ? `${v >= 0 ? 'Equivale a' : 'Cuesta'} ${H(v)} de trabajo de la familia` : esc(cap(cfg.thing))}${date ? ` · se aplica el ${dayAfter(+date.slice(5, 7) - 1)}` : ''}</div>`;
 }
 
 // ---------- Reglas ----------
@@ -636,21 +833,22 @@ function renderKidRules() {
   $('#kidrulebox').innerHTML = `<div class="rlbox"><h3>Suma</h3>${rule('premio', '+', 'up') || '<p class="mut">Nada por ahora.</p>'}</div>
     <div class="rlbox"><h3>Resta</h3>${rule('costo', '−', 'dn') || '<p class="mut">Nada por ahora.</p>'}</div>
     <div class="rlbox"><h3>Aprobar módulos</h3><p class="mut">Con ${cfg.passPct}% o más, sumás todos los meses:</p>${rows(MODULES.map((m) => [m.title, `+${fmt(modulePrize(cfg, m.id))}`, 'up']))}</div>
-    <div class="rlbox"><h3>La mensualidad</h3>${rows([['Base', fmt(cfg.base)], ['Llega el día', cfg.day], ['Una hora de trabajo vale', fmt(hourNow())], ['Dólar de referencia', fmt(cfg.usd)]])}<p class="mut">Cada mes se ajusta por la inflación (IPC), para que alcance para lo mismo aunque suban los precios.</p></div>`;
+    <div class="rlbox"><h3>La mensualidad</h3>${rows([['Base', fmt(cfg.base)], ['Llega el día', cfg.day], ...(money() ? [['Una hora de trabajo vale', fmt(hourNow())], ['Dólar MEP', `$${cents(dolar())}`]] : [])])}${money() ? '<p class="mut">Cada mes se ajusta por la inflación (IPC), para que alcance para lo mismo aunque suban los precios.</p>' : ''}</div>`;
 }
 
 function renderConfig() {
   $('#kidrulebox').hidden = isParent();
   if (!isParent()) return renderKidRules();
   for (const i of $$('[data-cfg]')) {
-    if (document.activeElement !== i) i.value = cfg[i.dataset.cfg] ?? '';
+    if (document.activeElement !== i) i.value = i.dataset.cfg === 'usdAuto' ? (cfg.usdAuto === false ? 'no' : 'si') : (cfg[i.dataset.cfg] ?? '');
   }
+  $$('.amano').forEach((x) => (x.hidden = cfg.usdAuto !== false));
   if (!editingIn('#rules')) {
     $('#rules').innerHTML = cfg.rules
       .map(
         (r) => `<tr data-r="${esc(r.id)}"><td><input aria-label="Nombre" data-f="name" maxlength="80" value="${esc(r.name)}"></td>
-      <td><select aria-label="Tipo" data-f="type"><option value="premio"${r.type === 'premio' ? ' selected' : ''}>Premio</option><option value="costo"${r.type === 'costo' ? ' selected' : ''}>Costo</option></select></td>
-      <td><input aria-label="Monto" data-f="amount" type="number" min="0" step="500" value="${r.amount}" style="width:120px"></td>
+      <td><select aria-label="Tipo" data-f="type"><option value="premio"${r.type === 'premio' ? ' selected' : ''}>Premio</option><option value="costo"${r.type === 'costo' ? ' selected' : ''}>Multa</option></select></td>
+      <td><input aria-label="Monto" data-f="amount" type="number" min="0" step="${money() ? 500 : 1}" value="${r.amount}" style="width:120px"></td>
       <td><select aria-label="Se cuenta" data-f="unit">${Object.entries(UNITS).map(([k, v]) => `<option value="${k}"${r.unit === k ? ' selected' : ''}>${v}</option>`).join('')}</select></td>
       <td><button type="button" data-rdel="${esc(r.id)}">Quitar</button></td></tr>`,
       )
@@ -659,8 +857,9 @@ function renderConfig() {
   if (!editingIn('#modcfg')) {
     $('#modcfg').innerHTML =
       `<label>Nota para aprobar (%)<input data-cfg="passPct" type="number" min="1" max="100" step="5" value="${cfg.passPct}"></label>` +
-      MODULES.map((m) => `<label>${m.level.split(' · ')[0]}: ${m.title}<input data-mp="${m.id}" type="number" min="0" step="500" value="${modulePrize(cfg, m.id)}"></label>`).join('');
+      MODULES.map((m) => `<label>${m.level.split(' · ')[0]}: ${m.title}<input data-mp="${m.id}" type="number" min="0" step="${money() ? 500 : 1}" value="${modulePrize(cfg, m.id)}"></label>`).join('');
   }
+  if (!money()) return;
   const B = bases(cfg);
   if (editingIn('#ipct')) {
     $$('#ipct tr').forEach((tr, i) => {
@@ -753,7 +952,7 @@ function dailyHtml(k) {
     <ul class="trio"><li><b>${streak}</b>${streak === 1 ? 'día' : 'días'} de racha</li><li><b>${stars.toLocaleString('es-AR')}</b>${stars === 1 ? 'estrella' : 'estrellas'}</li><li><b>${withLevel(k.id, 'firme').length}</b>de ${CONCEPTS.length} temas</li></ul>${weekDots(k.id)}${S.team ? `<p class="small-t">${teamText()}</p>` : ''}
     <div class="stack">${next ? `<button type="button" class="pri" data-concept="${next}">${verb ?? (known ? 'Seguir' : 'Empezar')}: ${titleOf(next)}</button>` : ''}${ready ? `<button type="button" class="pri" data-toexam="${i}">Rendir el examen del nivel ${i + 1}</button>` : ''}${known ? `<button type="button"${next || ready ? '' : ' class="pri"'} id="review">Repaso a tu medida</button>` : ''}</div>
     <button type="button" class="gift" data-room><span class="sprite">${petPic(k.id, 52, (waiting ? WEARS[waiting - 1] : gift)?.id)}</span><span>${waiting ? `<b>Tenés ${waiting === 1 ? '1 accesorio' : `${waiting} accesorios`} para estrenar</b>. Elegí cuál lleva puesto.` : gift ? `<b>${gift.name}</b>: ${need(gift.from - right)}<i class="track"><b style="width:${(right / gift.from) * 100}%"></b></i>` : '<b>Abriste todos los accesorios</b>. Elegí cuál lleva puesto.'}</span></button>
-    <p class="mut small-t">${today ? '' : 'La primera lección del día da ⭐⭐. '}Podés faltar un día por semana sin perder la racha.</p></div>`;
+    <p class="mut small-t">${today ? '' : 'La primera lección del día da 2 estrellas. '}Podés faltar un día por semana sin perder la racha.</p></div>`;
 }
 
 /** Una frase por hijo: qué le cuesta, qué está aprendiendo y qué ya maneja. */
@@ -908,7 +1107,7 @@ function practice(title, ids, intro) {
       refresh();
       if (!won) return ['Sin conexión: se guarda apenas vuelva internet'];
       const opened = WEARS.filter((w) => w.from > had && w.from <= won.right).map((w) => `🎁 Se abrió: ${w.name}`);
-      return [...opened, won.stars && `${'⭐'.repeat(won.stars)} para tu mascota`, streakText(won.streak)].filter(Boolean);
+      return [...opened, won.stars && `${'★'.repeat(won.stars)} para tu mascota`, streakText(won.streak)].filter(Boolean);
     },
   });
 }
@@ -934,7 +1133,7 @@ function examHtml(k, m) {
         : `<div class="res no" role="status"><b>Sacaste ${r.pct}%.</b> Necesitás ${cfg.passPct}% para aprobar. Hacé el “Repaso a tu medida”, que arranca por lo que más te cuesta, y volvé a probar mañana.</div>`,
     );
   }
-  if (p) return box(`<p>${p.status === 'approved' ? `Aprobado con ${p.pct}%. Suma <b class="up">+${fmt(p.prize)} por mes</b> desde la transferencia del ${startIndex(p.date) < 12 ? day(startIndex(p.date)) : dayAfter(11)}.` : `Aprobado con ${p.pct}%. Falta que un padre confirme el premio.`}</p>`);
+  if (p) return box(`<p>${p.status === 'approved' ? `Aprobado con ${p.pct}%. Suma <b class="up">+${fmt(p.prize)} por mes</b> desde la ${pay()} del ${startIndex(p.date) < 12 ? day(startIndex(p.date)) : dayAfter(11)}.` : `Aprobado con ${p.pct}%. Falta que un padre confirme el premio.`}</p>`);
   if (!unlocked(k.id, curMod.i)) return `<div class="lockmsg">🔒 Este examen se habilita al aprobar el ${MODULES[curMod.i - 1].level.split(' · ')[0]}. Los temas ya se pueden practicar.</div>`;
   if (today) return box(`<p>${today.status === 'rejected' ? 'Tus padres pidieron que lo rindas de nuevo.' : `Hoy sacaste ${today.pct}%.`} Repasá las lecciones y volvé a probar mañana.</p>`);
   if (isParent()) return box(`<p>${esc(k.name)} lo rinde entrando con su clave.</p>`);
@@ -1017,7 +1216,7 @@ function renderPet(kid, all, done) {
   });
   const top = Math.max(1, ...week.map((w) => w.stars));
   box.innerHTML = `<div class="pet"><div class="sprite">${pet ? petPic(kid.id, 128) : '<span class="nopet">🐾</span>'}</div>
-    <div>${isParent() ? `<h3>${esc(kid.name)}</h3>` : pet.name ? `<h3>${esc(pet.name)}</h3>` : ''}<div class="big">⭐ ${total.toLocaleString('es-AR')}</div><div class="bubble">${pet ? petTalk(all, done) : `${esc(kid.name)} todavía no eligió mascota. La elige la primera vez que entra.`}</div></div></div>
+    <div>${isParent() ? `<h3>${esc(kid.name)}</h3>` : pet.name ? `<h3>${esc(pet.name)}</h3>` : ''}<div class="big"><span class="star">★</span> ${total.toLocaleString('es-AR')}</div><div class="bubble">${pet ? petTalk(all, done) : `${esc(kid.name)} todavía no eligió mascota. La elige la primera vez que entra.`}</div></div></div>
     <div class="track"><b style="width:${st.pct}%"></b></div>
     <div class="mut small-t">${st.name}${st.missing ? `: ${st.missing === 1 ? 'falta' : 'faltan'} ${plural(st.missing)} para ${st.gift}` : ': llegó al máximo'}</div>
     ${isParent() ? '' : `<button type="button" class="small" data-room>${pet.name ? 'Vestir o cambiar' : 'Ponerle nombre y vestir'}</button>`}
@@ -1074,7 +1273,7 @@ function renderToday(kid, mine, done) {
       const n = list.filter((t) => done.has(t.id)).length;
       return `<div class="moment"><h3>${label} <span class="count${n === list.length ? ' full' : ''}">${n}/${list.length}</span></h3>
         ${id === 'equipo' ? '<div class="team"><span>Diez minutos entre todos y queda listo.</span><button type="button" class="small" id="teamgo"></button></div>' : ''}
-        <div class="tasks">${list.map((t) => `<button type="button" class="task${done.has(t.id) ? ' ok' : ''}" data-task="${t.id}" aria-pressed="${done.has(t.id)}"><span class="ic">${t.icon}</span><span>${esc(t.name)}</span><small>${'⭐'.repeat(t.stars)}</small></button>`).join('')}</div></div>`;
+        <div class="tasks">${list.map((t) => `<button type="button" class="task${done.has(t.id) ? ' ok' : ''}" data-task="${t.id}" aria-pressed="${done.has(t.id)}"><span class="ic">${t.icon}</span><span>${esc(t.name)}</span><small class="star" title="${plural(t.stars)}">${'★'.repeat(t.stars)}</small></button>`).join('')}</div></div>`;
     })
     .join('');
   paintTeam();
@@ -1189,39 +1388,43 @@ function simulate() {
       : r > inf
         ? '<b class="up">Invirtiendo le ganás a la inflación:</b> tu plata compra más de lo que pusiste.'
         : '<b class="dn">Con esta tasa no le ganás a la inflación:</b> aunque tengas más pesos, comprás menos cosas que con lo que pusiste.';
-  $('#sres').innerHTML = `<div class="lab" style="margin:0">Después de ${n === 1 ? '1 mes' : `${n} meses`} tendrías</div><div class="big">${fmt(s)}</div><div class="usd" style="font-size:18px">${U(s)} al dólar de referencia</div>
-   <div class="brk"><span>Lo que pusiste vos</span><span>${fmt(put)}</span><span>Lo que ganó por intereses</span><span class="up">${sg(s - put)}</span></div>
-   <div class="sb" role="img" aria-label="Crecimiento del ahorro mes a mes">${points.map((p, i) => `<div title="Mes ${i + 1}: ${fmt(p.s)}"><span class="g" style="height:${((p.s - p.put) / top) * 100}%"></span><span class="a" style="height:${(p.put / top) * 100}%"></span></div>`).join('')}</div>
+  $('#sres').innerHTML = `<div class="lab" style="margin:0">Después de ${n === 1 ? '1 mes' : `${n} meses`} tendrías</div><div class="big">${pesos(s)}</div>${money() ? `<div class="usd" style="font-size:18px">${U(s)} al dólar de referencia</div>` : ''}
+   <div class="brk"><span>Lo que pusiste vos</span><span>${pesos(put)}</span><span>Lo que ganó por intereses</span><span class="up">+${pesos(s - put)}</span></div>
+   <div class="sb" role="img" aria-label="Crecimiento del ahorro mes a mes">${points.map((p, i) => `<div title="Mes ${i + 1}: ${pesos(p.s)}"><span class="g" style="height:${((p.s - p.put) / top) * 100}%"></span><span class="a" style="height:${(p.put / top) * 100}%"></span></div>`).join('')}</div>
    <div class="leg"><span><i style="background:var(--link);opacity:.4"></i>Lo que pusiste</span><span><i style="background:var(--up)"></i>Intereses</span></div>
-   <div class="lesson">En una alcancía tendrías ${fmt(put)}, pero como los precios subieron, esos pesos compran lo que antes compraban ${fmt(boxReal)}. Invertido, tus ${fmt(s)} compran lo que antes compraban ${fmt(invReal)}.<br>${verdict}</div>`;
+   <div class="lesson">En una alcancía tendrías ${pesos(put)}, pero como los precios subieron, esos pesos compran lo que antes compraban ${pesos(boxReal)}. Invertido, tus ${pesos(s)} compran lo que antes compraban ${pesos(invReal)}.<br>${verdict}</div>`;
 }
 
 // ---------- Familia ----------
-const kindOf = (u) => (u.admin ? 'administradora' : u.role === 'kid' ? 'hijo o hija' : 'adulto');
+const isOwner = (id = S.me.id) => S.family.owner === id;
+const kindOf = (u) => (u.admin ? 'administradora' : u.role === 'kid' ? 'hijo o hija' : isOwner(u.id) ? 'adulto, creó la familia' : 'adulto');
 
 function renderPeople() {
   if (!isParent()) return;
   const row = (u) => {
     const mine = u.id === S.me.id;
-    const action = u.admin && !mine ? '' : `<button type="button" class="small${u.code ? '' : ' pri'}" data-uedit="${u.id}">${mine ? 'Cambiar mi clave' : u.code ? 'Cambiar' : 'Poner clave'}</button>`;
+    const action = isOwner(u.id) && !mine ? '' : `<button type="button" class="small${u.code ? '' : ' pri'}" data-uedit="${u.id}">${mine ? 'Cambiar mi clave' : u.code ? 'Cambiar' : 'Poner clave'}</button>`;
     return `<div class="rowbox"><span><b>${esc(u.name)}</b> <span class="mut">${kindOf(u)}${mine ? ', vos' : ''}</span>${u.code ? '' : '<br><span class="dn small-t">Todavía no puede entrar: le falta una clave</span>'}</span>${action}</div>`;
   };
-  // Quien administra no es parte de la familia: va aparte.
+  // Quien administra la app no es parte de su familia: va aparte.
   const family = S.people.filter((u) => !u.admin);
-  $('#people').innerHTML = `${family.length ? family.map(row).join('') : '<div class="empty">Todavía no hay nadie. Empezá por agregar a un adulto o a un chico.</div>'}<h3 class="group">Administración</h3>${S.people.filter((u) => u.admin).map(row).join('')}`;
+  $('#people').innerHTML = `${family.length ? family.map(row).join('') : '<div class="empty">Todavía no hay nadie. Empezá por agregar a un adulto o a un chico.</div>'}${S.people.some((u) => u.admin) ? `<h3 class="group">Administración</h3>${S.people.filter((u) => u.admin).map(row).join('')}` : ''}`;
+  $('#famuser').innerHTML = S.family.user ? `Usuario de la familia: <b class="code">${esc(S.family.user)}</b>` : 'Tu familia entra solo con la clave, sin usuario.';
+  $('#famuserf').hidden = !isOwner();
+  $('#famuserb').textContent = S.family.user ? 'Cambiar' : 'Poner un usuario';
+  $('#famdel').hidden = !isOwner() || S.family.first;
   renderFresh();
   renderUserForm();
 }
 
-const inviteText = () => `Entrá en ${location.origin} y poné tu clave: ${fresh.code}`;
 // Los navegadores viejos no tienen portapapeles moderno.
 const copy = (text, done) => Promise.resolve(navigator.clipboard?.writeText(text) ?? Promise.reject()).then(() => toast(done), () => toast('No se pudo copiar. Escribilo a mano.', true));
 
 function renderFresh() {
   $('#fresh').hidden = !fresh;
   $('#fresh').innerHTML = fresh
-    ? `<h3>${esc(fresh.name)} ya puede entrar</h3><p>Su clave es <b class="code">${esc(fresh.code)}</b></p>
-       <p>Entra en <b>${location.host}</b> y la escribe. El link es el mismo para todos.</p>
+    ? `<h3>${esc(fresh.name)} ya puede entrar</h3><p>${S.family.user ? `Familia <b class="code">${esc(S.family.user)}</b>, clave` : 'Su clave es'} <b class="code">${esc(fresh.code)}</b></p>
+       <p>Entra en <b>${location.host}</b> y lo escribe. El link es el mismo para todos.</p>
        <div class="acts">${navigator.share ? '<button type="button" class="pri" id="freshshare">Compartir</button>' : ''}<button type="button"${navigator.share ? '' : ' class="pri"'} id="freshcopy">Copiar mensaje</button><button type="button" id="freshok">Listo</button></div>
        <p class="mut small-t">Quien tenga la clave entra como ${esc(fresh.name)}: pasásela solo a esa persona. La app no la vuelve a mostrar.</p>`
     : '';
@@ -1237,6 +1440,7 @@ function renderUserForm() {
   $('#uadultt').textContent = role === 'parent' ? 'Confirmo que las dos personas somos mayores de 18 años' : 'Confirmo que soy mayor de 18 años';
   $('#usersave').textContent = editing ? 'Guardar' : 'Agregar';
   $('#usercancel').hidden = !editing;
+  $('#userdel').hidden = !editing || !isOwner() || isOwner(editing.id);
 }
 
 function resetUserForm() {
@@ -1276,6 +1480,12 @@ document.addEventListener('click', async (e) => {
   if (!b) return;
   const d = b.dataset;
   if (b.id === 'retry') return showGate();
+  if (b.id === 'newfam') return showSignup();
+  if (b.id === 'haveuser') return showLogin('');
+  if (b.id === 'otherfam') {
+    keepFamily(null);
+    return showLogin('');
+  }
   if (b.id === 'copyissues') return copy(issuesText(control), 'Errores copiados');
   if (d.solved) return (await act(() => api('POST', `issues/${d.solved}`), 'Listo. Si vuelve a pasar, aparece de nuevo.')) && loadControl(true);
   if (b.id === 'suggestcode') return ($('#ucode').value = suggestCode());
@@ -1295,15 +1505,26 @@ document.addEventListener('click', async (e) => {
     dropHash();
     return showGate();
   }
-  if (d.chip) {
-    $('#rule').value = d.chip;
-    $('#qty').value = 1;
-    renderPreview();
-    return $('#qty').focus();
+  if (d.quick) {
+    if ($('#toast').matches('.act')) $('#toast').hidden = true; // tapa la fila de otro hijo
+    quick = quick?.kid === d.kid && quick.type === d.quick ? null : { kid: d.kid, type: d.quick };
+    const box = b.closest('.quick');
+    renderQuick();
+    const again = box.querySelector(`[data-quick=${d.quick}][data-kid="${d.kid}"]`);
+    again.focus({ preventScroll: true });
+    return quick && again.closest('.qk').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   }
+  if (d.qother !== undefined) {
+    const box = b.closest('.quick');
+    quick.other = !!d.qother;
+    b.blur();
+    renderQuick();
+    return box.querySelector(quick.other ? '.qother input' : '[data-qother]')?.focus();
+  }
+  if (d.apply) return applyQuick(b.closest('.quick'), quick.kid, quick.type, { rule: d.apply });
   if (d.del) return sure(b) && act(() => api('DELETE', `events/${d.del}`), 'Movimiento borrado');
-  if (d.pay) return act(() => api('POST', 'payments', { kid: d.kid, month: +d.pay, amount: +d.amount }), 'Transferencia marcada como hecha');
-  if (d.unpay) return sure(b) && act(() => api('DELETE', 'payments', { kid: d.kid, month: +d.unpay }), 'La transferencia volvió a quedar pendiente');
+  if (d.pay) return act(() => api('POST', 'payments', { kid: d.kid, month: +d.pay, amount: +d.amount }), `${cap(pay())} marcada como hecha`);
+  if (d.unpay) return sure(b) && act(() => api('DELETE', 'payments', { kid: d.kid, month: +d.unpay }), `La ${pay()} volvió a quedar pendiente`);
   if (d.decide) return act(() => api('POST', `attempts/${d.id}`, { decision: d.decide }), d.decide === 'approved' ? 'Premio confirmado' : 'Va a tener que rendirlo de nuevo');
   if (d.rdel) {
     if (!sure(b)) return;
@@ -1312,7 +1533,7 @@ document.addEventListener('click', async (e) => {
     return saveConfig();
   }
   if (b.id === 'addr') {
-    cfg.rules.push({ id: `r${Date.now().toString(36)}`, name: 'Nueva regla', type: 'premio', amount: 1000, unit: 'vez' });
+    cfg.rules.push({ id: `r${Date.now().toString(36)}`, name: 'Nueva regla', type: 'premio', amount: money() ? 1000 : 10, unit: 'vez' });
     saveConfig();
     return $('#rules tr:last-child input').select();
   }
@@ -1427,8 +1648,8 @@ document.addEventListener('click', async (e) => {
   }
   if (b.id === 'taskcancel') return fillTaskForm(null);
   if (d.goal) return (d.goal === 'achieved' || sure(b)) && act(() => api('POST', `goals/${d.id}`, { status: d.goal }), d.goal === 'achieved' ? '¡Meta cumplida!' : 'Meta cancelada');
-  if (b.id === 'freshcopy') return copy(inviteText(), 'Mensaje copiado');
-  if (b.id === 'freshshare') return navigator.share({ title: BRAND, text: inviteText() }).catch(() => {});
+  if (b.id === 'freshcopy') return copy(inviteText(S.family.user, fresh.code), 'Mensaje copiado');
+  if (b.id === 'freshshare') return navigator.share({ title: BRAND, text: inviteText(S.family.user, fresh.code) }).catch(() => {});
   if (b.id === 'applink') return navigator.share ? navigator.share({ title: BRAND, url: location.origin }).catch(() => {}) : copy(location.origin, 'Link copiado');
   if (b.id === 'freshok') {
     fresh = null;
@@ -1447,7 +1668,13 @@ document.addEventListener('click', async (e) => {
     $('#userf').scrollIntoView({ behavior: 'smooth', block: 'center' });
     return $('#ucode').focus({ preventScroll: true });
   }
-  if (b.id === 'usercancel') resetUserForm();
+  if (b.id === 'usercancel') return resetUserForm();
+  if (b.id === 'userdel') {
+    if (!b.dataset.sure) toast(`Se borra todo lo de ${editing.name}: movimientos, estrellas y progreso. No se puede deshacer.`, true);
+    if (!sure(b)) return;
+    const { id, name } = editing;
+    if (await act(() => api('DELETE', `users/${id}`), `Se borró a ${name}`)) resetUserForm();
+  }
 });
 
 document.addEventListener('change', (e) => {
@@ -1464,8 +1691,11 @@ document.addEventListener('change', (e) => {
   if (t.id === 'fk' || t.id === 'fm') return renderList();
   if (t.id === 'rule' || t.id === 'date') return renderPreview();
   if (d.cfg) {
-    if (t.value === '') return (t.value = cfg[d.cfg]);
-    cfg[d.cfg] = t.type === 'number' ? +t.value : t.value;
+    const value = d.cfg === 'thing' ? t.value.replace(/[^\p{L}\p{N} ]/gu, '').trim() : t.value;
+    if (value === '') return (t.value = cfg[d.cfg]);
+    cfg[d.cfg] = t.type === 'number' ? +value : value;
+    if (d.cfg === 'usdAuto') cfg.usdAuto = value === 'si';
+    if (d.cfg === 'kind') cfg.thing = value === 'otra' ? cfg.thing || 'puntos' : '';
     return saveConfig();
   }
   if (d.mp) {
@@ -1502,6 +1732,13 @@ $('#addf').addEventListener('submit', async (e) => {
   }
 });
 
+document.addEventListener('submit', (e) => {
+  if (!e.target.matches('.qother')) return;
+  e.preventDefault();
+  const f = e.target.elements;
+  applyQuick(e.target.closest('.quick'), quick.kid, quick.type, { type: quick.type, name: f.name.value, amount: +f.amount.value });
+});
+
 $('#taskf').addEventListener('submit', async (e) => {
   e.preventDefault();
   const days = $$('#tdays input:checked').reduce((a, x) => a + +x.value, 0);
@@ -1528,6 +1765,30 @@ $('#goalf').addEventListener('submit', async (e) => {
   if (await act(() => api('POST', 'goals', { name: $('#gname').value, stars: +$('#gstars').value }), '¡Meta en marcha!')) $('#gname').value = '';
 });
 
+$('#famuserf').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const user = cleanFamily($('#famnew').value);
+  if (!(await act(() => api('PUT', 'family', { user }), 'Listo. La próxima vez entran con ese usuario.'))) return;
+  $('#famnew').value = '';
+  $('#famuserd').open = false;
+  keepFamily(S.family.user);
+});
+
+$('#famdelf').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  try {
+    await api('DELETE', 'family', { code: $('#famdelc').value });
+  } catch (err) {
+    return toast(err.message, true);
+  } finally {
+    $('#famdelc').value = '';
+  }
+  keepFamily(null);
+  dropHash();
+  toast('Se borró la familia y todo lo que había cargado.');
+  showGate();
+});
+
 $('#userf').addEventListener('submit', async (e) => {
   e.preventDefault();
   const name = $('#uname').value.trim();
@@ -1550,7 +1811,10 @@ const poll = () => {
   refresh();
 };
 setInterval(poll, POLL_MS);
-document.addEventListener('visibilitychange', poll);
+setInterval(loadDolar, DOLAR_MS);
+document.addEventListener('visibilitychange', () => (poll(), loadDolar()));
+$('#conv').addEventListener('submit', (e) => e.preventDefault());
+$('#convn').addEventListener('input', convert);
 
 $('#fm').innerHTML = `<option value="">Todo el año</option>${MONTHS.map((m, i) => `<option value="${i}">${cap(m)}</option>`).join('')}`;
 $('#ticon').innerHTML = ICONS.map((i) => `<option>${i}</option>`).join('');

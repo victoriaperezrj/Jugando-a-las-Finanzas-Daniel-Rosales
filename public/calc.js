@@ -4,8 +4,11 @@ export const MONTHS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'j
 export const MODULE_IDS = ['m1', 'm2', 'm3', 'm4', 'm5'];
 
 export const DEFAULT_CONFIG = {
+  kind: 'plata', // u 'otra': minutos, puntos… En ese caso `thing` dice qué, y no hay inflación, dólares ni horas de trabajo
+  thing: '',
   base: 50000,
   day: 5,
+  usdAuto: true, // el dólar MEP se actualiza solo; `usd` es para cargarlo a mano, y mientras no haya cotización
   usd: 1645,
   usdDate: '2026-12-16',
   hora: 5600,
@@ -19,6 +22,23 @@ export const DEFAULT_CONFIG = {
     { id: 'r4', name: 'Nota mayor a 8', type: 'premio', amount: 5000, unit: 'materia' },
   ],
 };
+
+/** Redondea a un número fácil de decir: 36 es 35, 240 es 250. */
+function round(n) {
+  if (n < 10) return Math.max(1, Math.round(n));
+  const by = 5 * 10 ** (Math.floor(Math.log10(n)) - 1);
+  return Math.round(n / by) * by;
+}
+
+/** Configuración para arrancar: los mismos premios y costos, en proporción a lo que recibe cada hijo. */
+export function startConfig({ kind, thing = '', base, day }) {
+  const part = (n) => Math.min(base, round((n * base) / DEFAULT_CONFIG.base));
+  return {
+    ...DEFAULT_CONFIG, kind, thing, base, day, ipc: {},
+    mods: Object.fromEntries(MODULE_IDS.map((id, i) => [id, part(2000 * (i + 1))])),
+    rules: DEFAULT_CONFIG.rules.map((r) => ({ ...r, amount: part(r.amount) })),
+  };
+}
 
 const isNumber = (v) => v !== undefined && v !== null && v !== '' && Number.isFinite(+v);
 
@@ -37,7 +57,7 @@ export function ipcName(m) {
 export function bases(cfg) {
   const out = [{ b: cfg.base, ipc: null }];
   for (let m = 1; m < 12; m++) {
-    const v = cfg.ipc?.[ipcKey(m)];
+    const v = cfg.kind === 'otra' ? null : cfg.ipc?.[ipcKey(m)];
     const ipc = isNumber(v) ? +v : null;
     out.push({ b: Math.round(out[m - 1].b * (1 + (ipc ?? 0) / 100)), ipc });
   }

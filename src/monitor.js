@@ -1,5 +1,6 @@
 import { sha256 } from './auth.js';
 import { todayAR } from './day.js';
+import { FIRST } from './schema.js';
 
 const DAY = 86_400_000;
 const KEEP_DAYS = 90;
@@ -41,22 +42,33 @@ export async function saveOpen(db, userId, body, now) {
 
 const median = (list) => (list.length ? [...list].sort((a, b) => a - b)[Math.floor(list.length / 2)] : null);
 
-/** Uso, velocidad y errores, para quien administra. Lo propio va marcado aparte: probar la app no es usarla. */
+/**
+ * Uso, velocidad y errores, para quien administra. Lo propio va marcado aparte: probar la app no es usarla.
+ * De su familia ve a cada persona. De las demás, solo totales: ni nombres ni qué respondió cada chico.
+ */
 export async function monitor(db, now) {
   const today = todayAR(now);
   const days = Array.from({ length: 7 }, (_, i) => daysBack(today, 6 - i));
   const before = daysBack(today, 13);
-  const [people, visits, last, practice, done, opens, wrong, issues, since, hard] = await Promise.all([
-    all(db.prepare('SELECT id, role, name, id = (SELECT owner_id FROM install) AS admin FROM people ORDER BY rowid')),
+  const [people, visits, last, practice, done, opens, wrong, issues, since, hard, others] = await Promise.all([
+    all(db.prepare('SELECT id, role, name, id = (SELECT owner_id FROM install) AS admin FROM people WHERE family_id = ? ORDER BY rowid').bind(FIRST)),
     all(db.prepare('SELECT user_id AS user, started_at AS start, last_at AS last FROM visits WHERE last_at > ?').bind(now - 15 * DAY)),
     all(db.prepare('SELECT user_id AS user, MAX(last_at) AS at FROM visits GROUP BY user_id')),
     all(db.prepare('SELECT kid_id AS user, date, n, ok FROM practice_days WHERE date >= ?').bind(before)),
     all(db.prepare("SELECT kid_id AS user, date, COUNT(*) AS n FROM done WHERE date >= ? AND task_id <> 'practica' GROUP BY kid_id, date").bind(before)),
     all(db.prepare('SELECT user_id AS user, at, ms, device, screen FROM opens WHERE at > ? ORDER BY at DESC LIMIT 1000').bind(now - 30 * DAY)),
-    db.prepare('SELECT COALESCE(SUM(failed), 0) AS n FROM tries WHERE last_at > ?').bind(now - DAY).first(),
-    all(db.prepare('SELECT id, side, text, place, device, user_id AS user, n, first_at AS first, last_at AS last FROM issues WHERE solved = 0 ORDER BY last_at DESC LIMIT 30')),
+    db.prepare("SELECT COALESCE(SUM(failed), 0) AS n FROM tries WHERE last_at > ? AND who NOT LIKE '%:%'").bind(now - DAY).first(),
+    all(
+      db
+        .prepare(
+          `SELECT i.id, i.side, i.text, i.place, i.device, CASE WHEN p.family_id = ?1 THEN i.user_id END AS user, CASE WHEN p.family_id <> ?1 THEN f.user END AS family, i.n, i.first_at AS first, i.last_at AS last
+           FROM issues i LEFT JOIN people p ON p.id = i.user_id LEFT JOIN families f ON f.id = p.family_id WHERE i.solved = 0 ORDER BY i.last_at DESC LIMIT 30`,
+        )
+        .bind(FIRST),
+    ),
     db.prepare('SELECT MIN(at) AS at FROM (SELECT MIN(at) AS at FROM opens UNION ALL SELECT MIN(first_at) FROM issues)').first(),
     all(db.prepare('SELECT concept, COUNT(*) AS n, SUM(ok) AS ok FROM answers GROUP BY concept HAVING COUNT(*) >= 5 ORDER BY 1.0 * SUM(ok) / COUNT(*), concept')),
+    all(db.prepare('SELECT f.user, f.started, f.created_at AS created, p.id, p.role FROM families f JOIN people p ON p.family_id = f.id WHERE f.id <> ? ORDER BY f.created_at DESC').bind(FIRST)),
   ]);
   const timed = visits.map((v) => ({ user: v.user, date: todayAR(v.start), minutes: Math.max(1, Math.round((v.last - v.start) / 60_000)) }));
   const add = (rows, field) => rows.reduce((a, r) => a + r[field], 0);
@@ -66,6 +78,17 @@ export async function monitor(db, now) {
     const used = pick(timed);
     return { active: new Set(used.map((v) => v.user)).size, minutes: add(used, 'minutes'), exercises: add(pick(practice), 'n'), right: add(pick(practice), 'ok') };
   };
+  const families = [...new Set(others.map((p) => p.user))].map((user) => {
+    const mine = others.filter((p) => p.user === user);
+    const ids = new Set(mine.map((p) => p.id));
+    const inWeek = (rows) => rows.filter((r) => ids.has(r.user) && r.date >= days[0]);
+    return {
+      user, started: mine[0].started, created: mine[0].created,
+      adults: mine.filter((p) => p.role === 'parent').length, kids: mine.filter((p) => p.role === 'kid').length,
+      active: new Set(inWeek(timed).map((v) => v.user)).size, minutes: add(inWeek(timed), 'minutes'), exercises: add(inWeek(practice), 'n'),
+      last: Math.max(0, ...last.filter((v) => ids.has(v.user)).map((v) => v.at)) || null,
+    };
+  });
   const recent = opens.filter((o) => o.at > now - 7 * DAY && o.ms);
   return {
     days,
@@ -83,6 +106,7 @@ export async function monitor(db, now) {
         device: phone?.device ?? '', screen: phone?.screen ?? '',
       };
     }),
+    families,
     speed: { ms: median(recent.map((o) => o.ms)), opens: recent.length },
     wrong: wrong.n,
     hard: hard.filter((c) => c.ok / c.n < 0.75).slice(0, 3),

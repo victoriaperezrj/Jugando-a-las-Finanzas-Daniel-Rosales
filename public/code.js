@@ -27,6 +27,10 @@ export function codeInLink(hash) {
   }
 }
 
+/** El usuario de la familia, igual aunque se escriba con mayúsculas, acentos o espacios: "Los Pérez" es "losperez". */
+export const cleanFamily = (text) => String(text ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, '');
+export const isFamily = (user) => /^[a-z0-9][a-z0-9._-]{2,23}$/.test(user);
+
 export function suggestCode() {
   for (;;) {
     const [n] = crypto.getRandomValues(new Uint32Array(1));

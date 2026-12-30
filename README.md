@@ -1,10 +1,14 @@
 # Jugando a las finanzas
 
-App familiar para que los chicos aprendan a manejar su plata: la mensualidad sube o baja según premios y costos, se ajusta por inflación (IPC) y crece al aprobar módulos de finanzas. La idea y el diseño original son de Daniel Rosales.
+App familiar para que los chicos aprendan a manejar su plata: la mensualidad sube o baja según premios y multas, se ajusta por inflación (IPC) y crece al aprobar módulos de finanzas. La idea y el diseño original son de Daniel Rosales.
 
 ## Qué hace
 
-- **Mensualidad**: base ajustada por IPC, más premios y menos costos del mes anterior. Si el mes queda en rojo, la deuda pasa al siguiente.
+- **Varias familias**: con el mismo link, cualquier adulto toca **Crear mi familia**, elige un usuario y su clave, y tres pasos después tiene todo armado: sus hijos con su clave, qué reciben por mes y los premios y multas. Cada familia ve solo lo suyo.
+- **Plata u otra cosa**: la mensualidad puede ser plata o, por ejemplo, minutos de pantalla, puntos o figuritas. Si no es plata, la app no muestra dólares, inflación ni horas de trabajo.
+- **Premiar o multar en dos toques**: apenas entran, los adultos ven a cada hijo con sus botones **Premiar** y **Multar**. Un toque muestra las reglas de la casa y otro la aplica, con opción de deshacer. También sirve para algo que no está en las reglas.
+- **Dólar MEP al día**: se actualiza solo y cada chico puede ver la cuenta completa de lo que le toca, en pesos y en dólares, para hacerla con su calculadora.
+- **Mensualidad**: base ajustada por IPC, más premios y menos multas del mes anterior. Si el mes queda en rojo, la deuda pasa al siguiente.
 - **Transferencias**: un adulto marca cada una como hecha. Ese monto queda fijo y cualquier cambio posterior se compensa en la siguiente.
 - **Aprendé jugando**: un camino de 5 niveles y 25 temas. Cada lección son 5 ejercicios con respuesta y explicación al instante, y lo que sale mal vuelve al final. La dificultad se adapta a cada chico: preguntas de base si el tema es nuevo o le cuesta, desafíos si ya lo sabe. Hay racha de días, racha en equipo con los hermanos y un repaso que arranca por lo que más le cuesta. La primera lección del día da estrellas para la mascota.
 - **Examen por nivel**: un intento por día. Corrige el servidor y el premio se suma cuando un adulto lo confirma. Al aprobar hay festejo con música, y cada chico puede tener su canción de YouTube o Spotify.
@@ -12,8 +16,8 @@ App familiar para que los chicos aprendan a manejar su plata: la mensualidad sub
 - **Cronómetro y simulador**: cuánto trabajo cuesta cada peso y qué le hace la inflación al ahorro.
 - **Una mascota propia**: cada chico elige la suya, le pone nombre y la viste con accesorios que se abren al responder bien.
 - **Tareas y estrellas**: los adultos arman la lista de tareas. Cada una da estrellas que hacen crecer a la mascota del chico y acercan una meta de toda la familia. No se cambian por plata.
-- **Entrar solo con una clave**: no hay usuario. Un adulto da de alta a cada persona desde **Familia** y le pone la clave que quiera, con números o letras y sin largo máximo, en el momento o más tarde. El link es el mismo para todos: cada persona escribe su clave una vez y su celular la recuerda. Cada adulto puede cambiar la suya cuando quiera. Cada chico ve solo lo suyo.
-- **Control de la app**: quien administra ve en su inicio cuánto la usa cada persona por día, cuánto tarda en abrir, en qué pantalla se ve y los errores, que se anotan solos.
+- **Entrar con el usuario de la familia y una clave**: el usuario es uno para toda la casa y se escribe la primera vez en cada celular; después alcanza con la clave. La primera familia de la instalación entra sin usuario, y puede ponerse uno. Un adulto da de alta a cada persona desde **Familia** y le pone la clave que quiera, con números o letras y sin largo máximo, en el momento o más tarde. El link es el mismo para todos: cada persona escribe su clave una vez y su celular la recuerda. Dos familias pueden usar la misma clave. Cada adulto puede cambiar la suya cuando quiera. Cada chico ve solo lo suyo.
+- **Control de la app**: quien administra ve en su inicio cuánto la usa cada persona de su familia por día, los totales de las demás familias, sin nombres, cuánto tarda en abrir, en qué pantalla se ve y los errores, que se anotan solos.
 - **Celular**: una sección por vez con una barra abajo. Se puede agregar a la pantalla de inicio como una app.
 
 ## Publicarla en Cloudflare (sin usar la terminal)
@@ -22,6 +26,7 @@ App familiar para que los chicos aprendan a manejar su plata: la mensualidad sub
 2. En el Worker creado, abrí **Settings → Variables and Secrets** y agregá un secreto llamado `SETUP_CODE` con un código largo inventado por vos.
 3. Abrí la dirección `…workers.dev` del Worker. La primera vez pide ese código, y ahí elegís tu nombre y tu clave. Esa cuenta es la que administra la app: ningún otro adulto la puede cambiar.
 4. En **Familia → Agregar persona**, sumá al otro adulto y a los chicos, y pasale a cada uno la dirección de la app y su clave.
+5. Para sumar a otra familia, compartí la dirección: se crea sola desde **Crear mi familia**.
 
 ### Dirección más corta, gratis (opcional)
 
@@ -72,19 +77,24 @@ npm test
 | `public/pets.js` | Dibujos de las mascotas y sus accesorios |
 | `public/letras/` | Tipografías y sus licencias |
 | `public/app.js` | Interfaz |
-| `public/code.js` | Formato de la clave |
+| `public/start.js` | Primeros pasos de una familia nueva |
+| `public/code.js` | Formato de la clave y del usuario de la familia |
 | `public/manifest.webmanifest` | Nombre e íconos al agregarla a la pantalla de inicio |
 | `src/api.js` | Rutas y permisos |
+| `src/dolar.js` | Cotización del dólar MEP |
 | `src/monitor.js` | Uso, velocidad y errores guardados |
-| `src/auth.js` | Claves, sesiones y bloqueo por intentos |
+| `src/auth.js` | Claves, sesiones, altas y bloqueo por intentos |
+| `src/schema.js` | Tablas y sus cambios, que se aplican solos |
 | `pages/` | Publicación en Cloudflare Pages |
 | `src/exam.js`, `src/quiz.js` | Exámenes y respuestas |
 
 ## Límites conocidos
 
+- El alta de familias es abierta: entran hasta 60, 10 por día desde una misma conexión y 20 personas en cada una (`src/api.js`).
 - El calendario está fijo en 2027 (`YEAR` en `public/calc.js`).
-- El IPC y el dólar se cargan a mano.
-- No hay recuperación por correo: si alguien olvida su clave, un adulto le pone otra desde **Familia → Cambiar**. La de quien administra no la puede cambiar otro adulto: conviene guardarla.
+- El IPC se carga a mano. El dólar MEP sale de dos páginas gratuitas, dolarapi.com y criptoya.com; si ninguna responde queda el último valor, y desde **Reglas** se puede cargar a mano.
+- No hay recuperación por correo: si alguien olvida su clave, un adulto le pone otra desde **Familia → Cambiar**. La de quien creó la familia no la puede cambiar otro adulto: conviene guardarla.
 - La app pide confirmar que quien da de alta es mayor de 18 años, pero no puede comprobarlo.
+- El ícono de la pantalla de inicio no se actualiza solo: hay que quitarlo y volver a agregarlo.
 - En iPhone, el ícono de la pantalla de inicio puede pedir la clave una vez más, porque puede no compartir la sesión con Safari.
 - Las respuestas de los exámenes están en `src/quiz.js`. La app no las muestra, pero al ser público el repo, un chico que lo encuentre puede leerlas.
